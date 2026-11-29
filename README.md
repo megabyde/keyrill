@@ -2,27 +2,31 @@
 
 [Русская версия](README.ru.md)
 
-Keyrill fixes English/Russian keyboard-layout mistakes as you type: `ghbdtn` becomes `привет`,
-`руддщ` becomes `hello`. It runs offline and is available as an alpha for macOS and Windows. Linux
-is planned.
+Keyrill fixes English/Russian keyboard-layout mistakes as you type. It runs offline and is available
+as an alpha for macOS and Windows. Linux is planned.
 
 [Install on macOS](#macos-setup) · [Install on Windows](#windows-setup)
 
+![Examples of ghbdtn turning into привет and руддщ turning into hello.](site/images/layout-correction.svg)
+
+*With automatic correction enabled, press <kbd>Space</kbd> after the word.*
+
 ## How it works
 
-Select a Keyrill input source for English or Russian. With automatic correction enabled, Space
-checks the word you just typed and converts it when the evidence points to the other layout. Keyrill
-uses a built-in frequency model and protects words in your personal dictionaries. It does not log,
-save or send what you type.
+Select a Keyrill input source for English or Russian. Keyrill uses a built-in frequency model to
+decide whether a word belongs in the other layout and protects words in your personal dictionaries.
+It does not log, save or send what you type.
+
+### Keyboard shortcuts
 
 | Action | macOS | Windows |
 | -- | -- | -- |
-| Convert the current word manually | Control+Option+K | Left Ctrl+Left Alt+K |
-| Reverse the correction immediately | Control+Option+Z | Left Ctrl+Left Alt+Z |
-| Restore the original and finish the marked word | Escape | Escape |
+| Convert the current word | <kbd>⌃ Control</kbd>+<kbd>⌥ Option</kbd>+<kbd>K</kbd> | <kbd>Left Ctrl</kbd>+<kbd>Left Alt</kbd>+<kbd>K</kbd> |
+| Reverse the correction immediately | <kbd>⌃ Control</kbd>+<kbd>⌥ Option</kbd>+<kbd>Z</kbd> | <kbd>Left Ctrl</kbd>+<kbd>Left Alt</kbd>+<kbd>Z</kbd> |
+| Restore the original and finish the marked word | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
 
-The shortcuts work on the current word in supported fields. On Windows, use the physical K and Z
-keys even when typing in the Russian layout.
+The shortcuts work on the current word in supported fields. On Windows, use the physical
+<kbd>K</kbd> and <kbd>Z</kbd> positions in either layout.
 
 ### macOS
 
@@ -46,10 +50,11 @@ The [macOS application tiers](docs/macos.md#application-tiers) list the built-in
 Select **Keyrill English** or **Keyrill Русский**. Automatic correction starts off. To turn it on,
 select **Enable automatic correction in admitted controls** in Keyrill Settings.
 
-Windows correction was verified in the main editing field of Notepad 11.2609.11.0 x64. Fields
-outside the supported set pass input through. See the
-[Windows application checks](docs/windows.md#application-qualification) for tested versions, fields
-and results.
+> [!NOTE]
+> Windows correction was verified in the main editing field of Notepad 11.2609.11.0 x64. Fields
+> outside the supported set pass input through. See the
+> [Windows application checks](docs/windows.md#application-qualification) for tested versions and
+> fields.
 
 ## Install from source
 
@@ -73,16 +78,18 @@ from `rust-toolchain.toml` on first use).
 1. In System Settings > Keyboard > Input Sources, add **Keyrill EN** and **Keyrill RU** and select
    one of them. A newly installed input method sometimes appears only after logging out and back in.
 
-1. Open **Settings…** from the Keyrill input menu, enable automatic correction, and check the
-   English and Russian dictionary files. The defaults are `~/.vim/spell/en.utf-8.add` and
-   `~/.vim/spell/ru.utf-8.add`, and a missing file at a default path counts as empty, so you can
-   leave them if you don't use Vim. A missing file at a path you chose keeps automatic correction
-   off, so a typo there doesn't silently drop your protected words. **Use words added with Learn
-   Spelling** is off by default. To protect those words too, click **Choose…** beside the checkbox,
-   select Apple's `LocalDictionary` in the folder the picker opens, then click **Save**. macOS may
-   grant access when the file is selected; Cancel in Settings does not revoke access already
-   granted. Check the input menu for read failures. If access is lost after a restart or update,
-   choose the file again. Without access, correction works without those words.
+1. Open **Settings…** from the Keyrill input menu and enable automatic correction.
+
+   The default dictionary paths are `~/.vim/spell/en.utf-8.add` and `~/.vim/spell/ru.utf-8.add`. A
+   missing file at a default path counts as empty. A missing file at a path you chose keeps
+   automatic correction off, so a typo there doesn't silently drop your protected words.
+
+   **Use words added with Learn Spelling** is off by default. To protect those words, click
+   **Choose…** beside the checkbox, select Apple's `LocalDictionary` in the folder the picker opens,
+   then click **Save**. macOS may grant access when the file is selected; Cancel in Settings does
+   not revoke access already granted. Check the input menu for read failures. If access is lost
+   after a restart or update, choose the file again. Without access, correction works without those
+   words.
 
 1. For compatibility mode, grant Keyrill Alpha access under Privacy & Security > Accessibility and
    Input Monitoring. Keyrill checks both without prompting when a compatibility application is
@@ -112,8 +119,10 @@ TSF adapters for 64-bit and 32-bit applications.
 
 ## Known limitations on macOS
 
-- Secure Input stops correction, but Keyrill doesn't detect every password or hidden terminal
-  prompt. With Secure Input off, compatibility mode can hold sensitive typing in memory.
+> [!WARNING]
+> **Secure Input** stops correction. Compatibility mode can hold sensitive typing in memory in
+> password fields or hidden terminal prompts that leave Secure Input off.
+
 - Only the word being typed can be corrected: the mark in composition, the word Keyrill tracks in
   compatibility mode. An arbitrary committed range or a selection can't be converted.
 - In English mode, the keys that type `[ ] ; ' , .` and `\` count as letters, because they are х, ъ,

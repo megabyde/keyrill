@@ -4,5 +4,8 @@
         "tables": false
     },
     "MD014": false,
+    "MD033": {
+        "allowed_elements": ["kbd"]
+    },
     "MD038": false
 }
