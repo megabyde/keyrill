@@ -6,8 +6,9 @@ from site/ru/; each Russian chapter sits beside its English source as X.ru.md. T
 the chapters each SUMMARY.md lists into a staging directory under their paths within the book,
 which drop the .ru suffix, so both books publish the same page paths. Four things must change for
 mdBook: a link between two Russian chapters loses the suffix, a link to a chapter of the other book
-points at its published page, a link to a file outside both books becomes a GitHub URL, and a
-`math` fence, which only GitHub renders, becomes a MathJax display block. The script stops on a link to a path that does not exist.
+points at its published page, a link outside both books becomes a GitHub URL except for images
+under `site/images`, and a `math` fence becomes a MathJax display block. The script stops on links
+to missing files.
 mdBook titles the GitHub alert boxes in English, so the Russian pages get the titles translated,
 and each page's header gets a link to the same page in the other book.
 """
@@ -77,6 +78,9 @@ def rewrite_link(match, chapter, book, pages):
         there = PurePosixPath(other[2]) / page(path)
         return f"]({os.path.relpath(there, here.parent)}{anchor})"
     if (ROOT / resolved).exists():
+        if resolved.startswith("site/images/"):
+            relative = os.path.relpath(resolved, PurePosixPath(pages[chapter][1]).parent)
+            return f"]({relative}{anchor})"
         return f"]({BLOB}{resolved}{anchor})"
     sys.exit(f"{chapter}: broken link to {target}")
 
@@ -91,6 +95,7 @@ def stage(book, pages):
     summary = CHAPTER.sub(lambda match: f"]({book_path(match.group(1), suffix)})", summary)
     (source / "SUMMARY.md").write_text(summary, encoding="utf-8")
     shutil.copy(ROOT / config / "api.md", source)
+    shutil.copytree(ROOT / "site/images", source / "site/images")
     for chapter, (owner, path) in pages.items():
         if owner != book:
             continue

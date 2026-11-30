@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="208" viewBox="0 0 680 208"
+     role="img" aria-labelledby="title description">
+  <title id="title">Keyrill layout correction in both directions</title>
+  <desc id="description">With automatic correction enabled, Space turns ghbdtn into привет and руддщ into hello.</desc>
+  <rect width="680" height="208" rx="16" fill="#121926"/>
+  <path d="M24 103.5H656" stroke="#334155"/>
+
+  <g fill="#202a3b" stroke="#43546b">
+    <rect x="24.5" y="24.5" width="215" height="55" rx="10"/>
+    <rect x="24.5" y="128.5" width="215" height="55" rx="10"/>
+  </g>
+  <g fill="#172f36" stroke="#417b78">
+    <rect x="440.5" y="24.5" width="215" height="55" rx="10"/>
+    <rect x="440.5" y="128.5" width="215" height="55" rx="10"/>
+  </g>
+
+  <g stroke="#71849d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M256 52h14m-5-5 5 5-5 5M410 52h14m-5-5 5 5-5 5"/>
+    <path d="M256 156h14m-5-5 5 5-5 5M410 156h14m-5-5 5 5-5 5"/>
+  </g>
+  <g fill="#343f52" stroke="#8b9ab0">
+    <rect x="286.5" y="32.5" width="107" height="40" rx="8"/>
+    <rect x="286.5" y="136.5" width="107" height="40" rx="8"/>
+  </g>
+  <path d="M294 65h92M294 169h92" stroke="#62718a"/>
+
+  <g text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, DejaVu Sans Mono, monospace">
+    <g fill="#e8eff9" font-size="34">
+      <text x="132" y="63">ghbdtn</text>
+      <text x="132" y="167">руддщ</text>
+    </g>
+    <g fill="#b8f7e4" font-size="34" font-weight="700">
+      <text x="548" y="63">привет</text>
+      <text x="548" y="167">hello</text>
+    </g>
+    <g fill="#f4f7fc" font-size="21">
+      <text x="340" y="57">Space</text>
+      <text x="340" y="161">Space</text>
+    </g>
+  </g>
+</svg>
