@@ -1,0 +1,27 @@
+# Temporary migration diagnostic; remove before integration.
+name: windows migration probe
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.head_ref == 'build/windows-rs-0.101'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Resolve coordinated dependencies
+        shell: pwsh
+        run: |
+          cargo update -p windows --precise 0.101.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output 'KEYRILL_LOCK_BEGIN'
+          Get-Content Cargo.lock
+          Write-Output 'KEYRILL_LOCK_END'
+      - name: Compile native migration
+        run: cargo check --workspace --all-targets --locked --message-format=short
