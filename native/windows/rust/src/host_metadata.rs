@@ -1,5 +1,6 @@
 //! Read-only TSF metadata for hosts outside the editing admission contract.
 
+use crate::apartment::OwnerSlot;
 use crate::com::OwnServiceLease;
 use crate::foreign::document as native;
 use crate::foreign::{self, Call, InterfaceError, Lease, Returned};
@@ -8,7 +9,6 @@ use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use windows::Win32::Foundation::{E_FAIL, E_UNEXPECTED, HWND, RPC_E_WRONG_THREAD, S_FALSE, S_OK};
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled};
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -330,11 +330,8 @@ impl Frame {
             }
         }
         drop(identity);
-        // SAFETY: GetCurrentThreadId has no memory preconditions.
-        let thread = unsafe { GetCurrentThreadId() };
         let session: ITfEditSession = MetadataSession {
-            thread,
-            frame: Rc::clone(self),
+            frame: OwnerSlot::new(Rc::clone(self)),
         }
         .into();
         let (request, callback) =
@@ -371,20 +368,16 @@ impl Frame {
 
 #[implement(ITfEditSession, Agile = false)]
 struct MetadataSession {
-    thread: u32,
-    frame: Rc<Frame>,
+    frame: OwnerSlot<Frame>,
 }
 
 impl ITfEditSession_Impl for MetadataSession_Impl {
     fn DoEditSession(&self, cookie: u32) -> Result<()> {
-        // SAFETY: GetCurrentThreadId has no memory preconditions.
-        if unsafe { GetCurrentThreadId() } != self.thread {
-            return RPC_E_WRONG_THREAD.ok();
-        }
-        catch_unwind(AssertUnwindSafe(|| self.frame.run(cookie)))
+        let frame = self.frame.get().ok_or(RPC_E_WRONG_THREAD)?;
+        catch_unwind(AssertUnwindSafe(|| frame.run(cookie)))
             .unwrap_or_else(|_| {
-                self.frame.panic();
-                self.frame.update(|value| value.completed = 1);
+                frame.panic();
+                frame.update(|value| value.completed = 1);
                 E_UNEXPECTED
             })
             .ok()

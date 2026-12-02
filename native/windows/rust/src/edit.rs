@@ -1,4 +1,5 @@
 use crate::admission_watch::Watch;
+use crate::apartment::OwnerSlot;
 use crate::com::OwnServiceLease;
 use crate::diagnostics::{Cause, Counter, LifecycleCause, LifecycleKind, Stage, Unresolved};
 use crate::engine::{Action, Disposition, Plan};
@@ -1449,7 +1450,7 @@ impl Frame {
         mut watch: Watch,
     ) -> Request {
         let session: ITfEditSession = EditSession {
-            frame: Rc::clone(self),
+            frame: OwnerSlot::new(Rc::clone(self)),
         }
         .into();
         let (outer, callback) = if self.alive() {
@@ -1499,11 +1500,12 @@ pub(crate) struct Request {
 
 #[implement(ITfEditSession, Agile = false)]
 struct EditSession {
-    frame: Rc<Frame>,
+    frame: OwnerSlot<Frame>,
 }
 
 impl ITfEditSession_Impl for EditSession_Impl {
     fn DoEditSession(&self, cookie: u32) -> Result<()> {
-        self.frame.run(cookie).ok()
+        let frame = self.frame.get().ok_or(RPC_E_WRONG_THREAD)?;
+        frame.run(cookie).ok()
     }
 }
