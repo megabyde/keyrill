@@ -195,16 +195,23 @@ mod tests {
         // permanent pin cannot contaminate other DLL lifetime tests.
         const CHILD: &str = "KEYRILL_ABANDONED_OWNER_TEST_CHILD";
         if std::env::var_os(CHILD).is_none() {
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
                     "apartment::tests::abandoned_owner_never_destroys_state_or_unpins_module",
                     "--nocapture",
                 ])
                 .env(CHILD, "1")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success());
+            // The verification runner counts outer test receipts exactly.
+            // Capture the nested harness output and require one executed test.
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed; 0 failed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
             return;
         }
 
