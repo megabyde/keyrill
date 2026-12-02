@@ -796,6 +796,7 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     if OBJECTS.load(Ordering::Acquire) == 0
         && LOCKS.load(Ordering::Acquire) == 0
         && WORKERS.load(Ordering::Acquire) == 0
+        && !crate::apartment::retained()
     {
         S_OK
     } else {

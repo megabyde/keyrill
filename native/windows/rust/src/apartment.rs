@@ -4,7 +4,6 @@
 //! native apartment reference there. Registry entries keep state alive until their
 //! last wrapper retires; only the owner thread can access or destroy that state.
 
-use crate::service::ObjectLease;
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -14,7 +13,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::{
     Arc, Weak,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 use windows::Win32::System::Threading::GetCurrentThreadId;
 
@@ -22,7 +21,7 @@ struct Entry {
     live: Weak<()>,
     value: Rc<dyn Any>,
     // Pin the DLL until apartment-owned native references have been released.
-    _module: ObjectLease,
+    _module: ModuleLease,
 }
 
 thread_local! {
@@ -34,6 +33,28 @@ thread_local! {
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+// Registry retention is not an additional COM object. Keep the existing object
+// diagnostic exact while separately preventing unload during deferred destruction.
+static RETAINED: AtomicUsize = AtomicUsize::new(0);
+
+struct ModuleLease;
+
+impl ModuleLease {
+    fn new() -> Self {
+        RETAINED.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for ModuleLease {
+    fn drop(&mut self) {
+        RETAINED.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+pub(crate) fn retained() -> bool {
+    RETAINED.load(Ordering::Acquire) != 0
+}
 
 fn thread_id() -> u32 {
     // SAFETY: GetCurrentThreadId has no memory preconditions.
@@ -61,7 +82,7 @@ impl<T: Any> OwnerSlot<T> {
                 Entry {
                     live: Arc::downgrade(&live),
                     value,
-                    _module: ObjectLease::new(),
+                    _module: ModuleLease::new(),
                 },
             );
             assert!(previous.is_none());
