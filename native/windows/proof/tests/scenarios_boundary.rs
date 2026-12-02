@@ -398,7 +398,7 @@ fn boundary_service_identity_and_output_contracts() {
             S_OK
         );
         let description = BSTR::from_raw(description.cast());
-        assert_eq!(description.to_string(), "Keyrill proof service diagnostics");
+        assert_eq!(description, BSTR::from("Keyrill proof service diagnostics"));
         let mut output = std::ptr::dangling_mut();
         assert_eq!(
             (provider.vtable().GetFunction)(
