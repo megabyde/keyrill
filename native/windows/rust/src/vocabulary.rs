@@ -630,8 +630,8 @@ fn inspect(handle: HANDLE, directory: bool, volume: Option<u64>) -> Result<Metad
         )
         .map_err(|_| Error::Unavailable)?;
     }
-    if metadata.standard.DeletePending
-        || metadata.standard.Directory != directory
+    if metadata.standard.DeletePending != 0
+        || (metadata.standard.Directory != 0) != directory
         || tag.FileAttributes & prohibited != 0
         || metadata.basic.FileAttributes & prohibited != 0
         || tag.ReparseTag != 0

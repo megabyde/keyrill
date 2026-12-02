@@ -33,7 +33,7 @@ impl Drop for Handle {
 }
 
 fn unavailable() -> windows_core::Error {
-    windows_core::Error::from_hresult(HRESULT::from_win32(ERROR_NOT_SUPPORTED.0))
+    windows_core::Error::from_hresult(HRESULT::from(ERROR_NOT_SUPPORTED))
 }
 
 fn wide(path: &Path) -> Result<Vec<u16>> {

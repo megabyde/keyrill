@@ -224,7 +224,7 @@ fn package_reparse_and_lower_integrity_writable_peer_are_refused() {
     let error = create_junction(&populated, &target).unwrap_err();
     assert_eq!(
         error.downcast_ref::<windows_core::Error>().unwrap().code(),
-        HRESULT::from_win32(ERROR_DIR_NOT_EMPTY.0)
+        HRESULT::from(ERROR_DIR_NOT_EMPTY)
     );
     assert!(std::fs::remove_file(&child).is_err());
     assert!(std::fs::rename(&populated, relocated.0.join("replaced")).is_err());

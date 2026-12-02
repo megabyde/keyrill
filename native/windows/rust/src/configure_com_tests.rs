@@ -119,7 +119,7 @@ fn configure_sdk_rejects_bad_profiles_before_unavailable_package_and_initializes
                 profile.language,
                 &profile.id
             ),
-            HRESULT::from_win32(windows::Win32::Foundation::ERROR_NOT_SUPPORTED.0)
+            HRESULT::from(windows::Win32::Foundation::ERROR_NOT_SUPPORTED)
         );
         let mut output = std::ptr::dangling_mut();
         assert_eq!(
