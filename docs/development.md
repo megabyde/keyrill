@@ -3,7 +3,7 @@
 Rust is pinned to 1.99.1 in `rust-toolchain.toml`, edition 2024, resolver 3. `Cargo.lock` is
 committed and every check runs with `--locked`; nothing refreshes dependencies silently. The core
 uses only std. `keyrill-ffi` adds `libc` on macOS for file-open constants. The Windows adapter
-package `keyrill-windows` uses `windows` and `windows-core` 0.62.2. The Windows proof tools,
+package `keyrill-windows` uses `windows` and `windows-core` 0.101.0. The Windows proof tools,
 independent COM providers, build identities, and verification runner are Rust packages in the same
 workspace. Proptest is test-only. The verification runner uses serde_json and flate2, and build
 identities use sha2. Don't add an async runtime, a UI framework or a second engine.

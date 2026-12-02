@@ -27,7 +27,7 @@ sanitizer supports x64 only and rejects x86 and all explicitly.
 
 This is an x64 and x86 Text Services Framework adapter with manual conversion and configurable
 automatic correction. The `keyrill-windows` package in `native/windows/rust/` implements the service
-and registrar with `windows` and `windows-core` 0.62.2. The proof editor, UIA inspectors, controlled
+and registrar with `windows` and `windows-core` 0.101.0. The proof editor, UIA inspectors, controlled
 COM providers, and build tools are also Rust. The service links the portable engine through
 [the C ABI](../include/keyrill.h). It has no replacement backend, hooks, input injection, clipboard
 transport, or runtime network access. Editing requires a compiled bounded field contract under the

@@ -13,6 +13,11 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+    groups:
+      windows-bindings:
+        patterns:
+          - "windows"
+          - "windows-core"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

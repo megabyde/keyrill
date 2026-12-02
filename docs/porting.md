@@ -186,8 +186,14 @@ Exact version recognition includes 11.2607.14.0 and 11.2609.11.0. The updated ve
 live native-field and unavailable-scope evidence. The current Rust DLL passed the
 [fixture-policy Notepad checks](windows.md#rust-notepad-verification).
 
+The generated service and edit-session COM objects carry thread-safe identity tokens; their
+native state remains in the originating thread's registry. Wrong-thread callbacks cannot obtain
+that state. Last release on another thread defers retirement to an owner-thread drain. If the
+owner is abandoned, retained state and the module stay pinned rather than invoking native
+destructors on the wrong thread or under the DLL loader lock.
+
 The [`windows-rs`](https://github.com/microsoft/windows-rs) adapter uses `windows` and
-`windows-core` 0.62.2 for generated COM identity and SDK types. Typed leases in `foreign.rs` own
+`windows-core` 0.101.0 for generated COM identity and SDK types. Typed leases in `foreign.rs` own
 host COM references. Raw SDK vtables preserve exact HRESULTs. The service contains Rust panics at
 callbacks and requires foreign COM implementations to obey the standard HRESULT and no-throw
 contract. The C++ exception-recovery layer is retired. The proof editor, independent raw COM
