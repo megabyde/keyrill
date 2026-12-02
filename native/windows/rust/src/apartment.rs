@@ -131,9 +131,17 @@ pub(crate) fn drain_retired() {
                 .filter(|(_, entry)| entry.live.strong_count() == 0)
                 .map(|(&id, _)| id)
                 .collect();
-            ids.into_iter()
+            let retired = ids
+                .into_iter()
                 .filter_map(|id| entries.remove(&id))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            // BTreeMap may retain an allocated empty root. The TLS wrapper
+            // deliberately has no destructor, so reclaim that allocation here
+            // on the ordinary owner-thread path as well.
+            if entries.is_empty() {
+                **entries = BTreeMap::new();
+            }
+            retired
         })
         .unwrap_or_default();
     for entry in retired {
