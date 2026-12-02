@@ -1,4 +1,4 @@
-<!-- translation of docs/porting.md at d968d97b806318b4dd669f8d3fafefb7765131b1 -->
+<!-- translation of docs/porting.md at 62a711335803e6760d4de10c20f017fe61a2a78a -->
 
 # Перенос на Windows и Linux
 
