@@ -180,4 +180,62 @@ mod tests {
         drain_retired();
         assert_eq!(drops.get(), 1);
     }
+
+    #[test]
+    fn abandoned_owner_never_destroys_state_or_unpins_module() {
+        // Exercise the deliberate retention policy in a separate process, so the
+        // permanent pin cannot contaminate other DLL lifetime tests.
+        const CHILD: &str = "KEYRILL_ABANDONED_OWNER_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "apartment::tests::abandoned_owner_never_destroys_state_or_unpins_module",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+
+        use windows::Win32::Foundation::{S_FALSE, S_OK};
+
+        struct CountDrop(Arc<AtomicUsize>);
+        impl Drop for CountDrop {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::AcqRel);
+            }
+        }
+
+        assert_eq!(crate::com::DllCanUnloadNow(), S_OK);
+        let drops = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&drops);
+        // The owner exits while a foreign thread still holds the identity.
+        let slot = std::thread::spawn(move || OwnerSlot::new(Rc::new(CountDrop(observed))))
+            .join()
+            .unwrap();
+        assert!(slot.get().is_none());
+        assert_eq!(crate::com::DllCanUnloadNow(), S_FALSE);
+        drop(slot);
+        drain_retired();
+        assert_eq!(drops.load(Ordering::Acquire), 0);
+        assert_eq!(crate::com::DllCanUnloadNow(), S_FALSE);
+
+        // A foreign last release before thread exit is likewise not permission
+        // to run apartment destructors during TLS/loader-lock cleanup.
+        let observed = Arc::clone(&drops);
+        std::thread::spawn(move || {
+            let slot = OwnerSlot::new(Rc::new(CountDrop(observed)));
+            std::thread::spawn(move || drop(slot)).join().unwrap();
+            // Deliberately omit the owner drain.
+        })
+        .join()
+        .unwrap();
+        drain_retired();
+        assert_eq!(drops.load(Ordering::Acquire), 0);
+        assert_eq!(RETAINED.load(Ordering::Acquire), 2);
+        assert_eq!(crate::com::DllCanUnloadNow(), S_FALSE);
+    }
 }
