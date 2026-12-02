@@ -174,12 +174,18 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
             return Err(E_FAIL.into());
         }
         self.0.writes.fetch_add(1, Ordering::Relaxed);
-        *self.0.value.lock().unwrap() = if matches!(*self.0.failure.lock().unwrap(), Failure::Partial) {
+        *self.0.value.lock().unwrap() = if matches!(
+            *self.0.failure.lock().unwrap(),
+            Failure::Partial
+        ) {
             json!({"description":"partial native effect"})
         } else {
             json!({"description":String::from_utf16(description).unwrap(),"icon":String::from_utf16(icon).unwrap(),"index":0})
         };
-        if matches!(*self.0.failure.lock().unwrap(), Failure::After | Failure::Partial) {
+        if matches!(
+            *self.0.failure.lock().unwrap(),
+            Failure::After | Failure::Partial
+        ) {
             Err(E_FAIL.into())
         } else {
             Ok(())
@@ -469,7 +475,10 @@ fn profile_checkpoint_and_substitute_layout_failures_recover_without_replaying_p
         let mut retried = backend.receipt.clone().unwrap();
         if matches!(failure, Failure::Partial) {
             assert!(retried.reconcile(&mut backend).is_err());
-            assert_eq!(*state.layout.lock().unwrap(), json!("partial native layout"));
+            assert_eq!(
+                *state.layout.lock().unwrap(),
+                json!("partial native layout")
+            );
         } else {
             retried.reconcile(&mut backend).unwrap();
             assert_eq!(*state.layout.lock().unwrap(), json!("0x04090409"));
@@ -687,7 +696,10 @@ impl ServiceState {
             present || matches!(*self.failure.lock().unwrap(), Failure::Partial),
             &metadata,
         );
-        if matches!(*self.failure.lock().unwrap(), Failure::After | Failure::Partial) {
+        if matches!(
+            *self.failure.lock().unwrap(),
+            Failure::After | Failure::Partial
+        ) {
             Err(E_FAIL.into())
         } else {
             Ok(())
@@ -782,7 +794,11 @@ fn service_native_effects_recover_from_every_checkpoint_without_replay() {
                     Journal::parse(&serde_json::to_vec(&saved.value()).unwrap()).unwrap();
                 recovered.reconcile(&mut backend).unwrap();
                 assert_eq!(backend.state.roots.read().unwrap(), !before);
-                assert_eq!(backend.state.writes.load(Ordering::Relaxed), 1, "interruption {fail_at}");
+                assert_eq!(
+                    backend.state.writes.load(Ordering::Relaxed),
+                    1,
+                    "interruption {fail_at}"
+                );
                 recovered.reconcile(&mut backend).unwrap();
                 assert_eq!(backend.state.writes.load(Ordering::Relaxed), 1);
             }

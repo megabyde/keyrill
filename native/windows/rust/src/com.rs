@@ -220,10 +220,7 @@ impl ServiceCom_Impl {
             return S_OK;
         };
         // SAFETY: the SDK retains context/output throughout this synchronous callback.
-        unsafe {
-            service
-                .release_alt(self.owner_lease(), context, key.0, flags.0, eaten, delivery)
-        }
+        unsafe { service.release_alt(self.owner_lease(), context, key.0, flags.0, eaten, delivery) }
     }
 
     fn owner_lease(&self) -> OwnServiceLease {
@@ -287,8 +284,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
-                service
-                    .invalidate_for_lifecycle(diagnostics::LifecycleCause::DocumentUninit);
+                service.invalidate_for_lifecycle(diagnostics::LifecycleCause::DocumentUninit);
                 S_OK
             })
             .ok()
@@ -297,8 +293,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
-                service
-                    .invalidate_for_lifecycle(diagnostics::LifecycleCause::DocumentFocus);
+                service.invalidate_for_lifecycle(diagnostics::LifecycleCause::DocumentFocus);
                 S_OK
             })
             .ok()
@@ -310,8 +305,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
-                service
-                    .invalidate_for_lifecycle(diagnostics::LifecycleCause::ContextPush);
+                service.invalidate_for_lifecycle(diagnostics::LifecycleCause::ContextPush);
                 S_OK
             })
             .ok()
@@ -320,8 +314,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
-                service
-                    .invalidate_for_lifecycle(diagnostics::LifecycleCause::ContextPop);
+                service.invalidate_for_lifecycle(diagnostics::LifecycleCause::ContextPop);
                 S_OK
             })
             .ok()
@@ -390,8 +383,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
         service.checked(|| {
             service.revoke_release();
             if !foreground.as_bool() {
-                service
-                    .invalidate_for_lifecycle(diagnostics::LifecycleCause::ForegroundLost);
+                service.invalidate_for_lifecycle(diagnostics::LifecycleCause::ForegroundLost);
             }
             S_OK
         })
@@ -451,10 +443,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
             return RPC_E_WRONG_THREAD;
         };
         // SAFETY: the SDK keeps context/output live through this synchronous entry.
-        unsafe {
-            service
-                .key_down(self.owner_lease(), context, key, flags, eaten)
-        }
+        unsafe { service.key_down(self.owner_lease(), context, key, flags, eaten) }
     }
 
     unsafe fn OnKeyUp(
@@ -491,10 +480,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
             return E_POINTER;
         }
         // SAFETY: the SDK retains context and both readable GUID/writable BOOL slots through entry.
-        unsafe {
-            service
-                .preserved(self.owner_lease(), context, id.read(), eaten)
-        }
+        unsafe { service.preserved(self.owner_lease(), context, id.read(), eaten) }
     }
 }
 
