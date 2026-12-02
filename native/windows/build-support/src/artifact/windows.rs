@@ -176,9 +176,9 @@ pub(super) fn entries(file: &File, limit: usize) -> io::Result<Vec<String>> {
                 operation.buffer.as_mut_ptr().cast(),
                 size_of_val(&operation.buffer) as u32,
                 FileNamesInformation,
-                true,
+                1,
                 None,
-                restart,
+                u8::from(restart),
             )
         };
         let Some(status) = completed(status, &operation.file, &raw const operation.io) else {
