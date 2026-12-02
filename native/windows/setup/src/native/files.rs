@@ -379,7 +379,7 @@ pub(super) fn cleanup_version(root: &Path, directory: &Path) -> Result<bool> {
                         || error
                             .downcast_ref::<windows_core::Error>()
                             .map(windows_core::Error::code)
-                            == Some(HRESULT::from_win32(code.0))
+                            == Some(HRESULT::from(code))
                 }) =>
         {
             Ok(false)
@@ -407,7 +407,7 @@ fn open_cleanup_file(path: &Path, expected_hash: &str) -> Result<File> {
 }
 
 fn mark_cleanup_file(file: &File) -> Result<()> {
-    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     // SAFETY: the verified exclusive file handle and disposition buffer live through the call.
     unsafe {
         SetFileInformationByHandle(

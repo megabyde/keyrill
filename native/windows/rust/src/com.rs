@@ -1,13 +1,13 @@
+use crate::apartment::OwnerSlot;
 use crate::diagnostics::{self, RuntimeSnapshot, Snapshot, SnapshotV2};
 use crate::service::{LOCKS, OBJECTS, ObjectLease, Service, Sinks, WORKERS};
-use crate::apartment::OwnerSlot;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::{
     CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_POINTER, E_UNEXPECTED,
-    LPARAM, S_FALSE, S_OK, WPARAM,
+    LPARAM, RPC_E_WRONG_THREAD, S_FALSE, S_OK, WPARAM,
 };
 use windows::Win32::System::Com::{IClassFactory, IClassFactory_Impl};
 use windows::Win32::UI::Input::KeyboardAndMouse::HKL;
@@ -23,8 +23,7 @@ use windows::Win32::UI::TextServices::{
     ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfThreadMgr,
 };
 use windows_core::{
-    BOOL, GUID, HRESULT, IUnknown, IUnknownImpl, Interface, Ref, Result, implement,
-    interface,
+    BOOL, GUID, HRESULT, IUnknown, IUnknownImpl, Interface, Ref, Result, implement, interface,
 };
 
 pub(crate) use crate::profiles::SERVICE_ID;
@@ -241,7 +240,11 @@ impl ITfTextInputProcessor_Impl for ServiceCom_Impl {
     }
 
     fn Deactivate(&self) -> Result<()> {
-        self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?.deactivate().ok()
+        self.service
+            .get()
+            .ok_or(RPC_E_WRONG_THREAD)?
+            .deactivate()
+            .ok()
     }
 }
 
@@ -254,7 +257,7 @@ impl ITfTextInputProcessorEx_Impl for ServiceCom_Impl {
 impl ServiceCom_Impl {
     fn activate(&self, manager: Ref<'_, ITfThreadMgr>, client: u32, flags: u32) -> HRESULT {
         let Some(service) = self.service.get() else {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         };
         let _keep = self.to_interface::<ITfTextInputProcessorEx>();
         let sinks = Sinks {
@@ -281,7 +284,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         Ok(())
     }
     fn OnUninitDocumentMgr(&self, _: Ref<'_, ITfDocumentMgr>) -> Result<()> {
-        let service = self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?;
+        let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
                 service
@@ -291,7 +294,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
             .ok()
     }
     fn OnSetFocus(&self, _: Ref<'_, ITfDocumentMgr>, _: Ref<'_, ITfDocumentMgr>) -> Result<()> {
-        let service = self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?;
+        let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
                 service
@@ -304,7 +307,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
         &self,
         _: Ref<'_, windows::Win32::UI::TextServices::ITfContext>,
     ) -> Result<()> {
-        let service = self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?;
+        let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
                 service
@@ -314,7 +317,7 @@ impl ITfThreadMgrEventSink_Impl for ServiceCom_Impl {
             .ok()
     }
     fn OnPopContext(&self, _: Ref<'_, windows::Win32::UI::TextServices::ITfContext>) -> Result<()> {
-        let service = self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?;
+        let service = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         service
             .checked(|| {
                 service
@@ -339,7 +342,7 @@ impl ITfInputProcessorProfileActivationSink_Impl for ServiceCom_Impl {
         if service.is_null() || profile.is_null() {
             return Err(E_POINTER.into());
         }
-        let state = self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?;
+        let state = self.service.get().ok_or(RPC_E_WRONG_THREAD)?;
         // SAFETY: the SDK callback supplies readable GUID references for its duration.
         unsafe {
             state.profile_changed(TF_INPUTPROCESSORPROFILE {
@@ -367,7 +370,9 @@ impl ITfInputProcessorProfileActivationSink_Impl for ServiceCom_Impl {
 
 impl ITfCompositionSink_Impl for ServiceCom_Impl {
     fn OnCompositionTerminated(&self, _: u32, composition: Ref<'_, ITfComposition>) -> Result<()> {
-        self.service.get().ok_or(windows::Win32::Foundation::RPC_E_WRONG_THREAD)?
+        self.service
+            .get()
+            .ok_or(RPC_E_WRONG_THREAD)?
             .terminated(
                 composition
                     .as_ref()
@@ -380,7 +385,7 @@ impl ITfCompositionSink_Impl for ServiceCom_Impl {
 impl RawKeyEventSink_Impl for ServiceCom_Impl {
     unsafe fn OnSetFocus(&self, foreground: BOOL) -> HRESULT {
         let Some(service) = self.service.get() else {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         };
         service.checked(|| {
             service.revoke_release();
@@ -405,7 +410,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
         // SAFETY: the SDK caller supplies one writable BOOL output.
         unsafe { eaten.write(BOOL(0)) };
         let Some(service) = self.service.get() else {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         };
         service.checked(|| {
             // SAFETY: TSF retains the receiving context and writable output for this callback.
@@ -443,7 +448,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
         // SAFETY: the SDK supplies one writable output, defaulted before fallible work.
         unsafe { eaten.write(BOOL(0)) };
         let Some(service) = self.service.get() else {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         };
         // SAFETY: the SDK keeps context/output live through this synchronous entry.
         unsafe {
@@ -480,7 +485,7 @@ impl RawKeyEventSink_Impl for ServiceCom_Impl {
         // SAFETY: the SDK caller supplies a writable BOOL, initialized before fallible work.
         unsafe { eaten.write(BOOL(0)) };
         let Some(service) = self.service.get() else {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         };
         if id.is_null() {
             return E_POINTER;
@@ -594,7 +599,7 @@ impl RawFunction_Impl for ServiceCom_Impl {
         // SAFETY: the caller provides one writable BSTR output slot.
         unsafe { output.write(std::ptr::null_mut()) };
         if self.service.get().is_none() {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         }
         fence(|| {
             let literal = windows_core::w!("Keyrill Settings");
@@ -619,7 +624,7 @@ impl RawConfigure_Impl for ServiceCom_Impl {
         profile: *const GUID,
     ) -> HRESULT {
         if self.service.get().is_none() {
-            return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+            return RPC_E_WRONG_THREAD;
         }
         if profile.is_null() {
             return E_POINTER;
@@ -664,7 +669,7 @@ fn copy_snapshot<T>(
     // SAFETY: Copy's caller supplies at least size writable bytes. Only the bounded prefix is cleared.
     unsafe { std::ptr::write_bytes(output.cast::<u8>(), 0, (size as usize).min(size_of::<T>())) };
     let Some(service) = slot.get() else {
-        return windows::Win32::Foundation::RPC_E_WRONG_THREAD;
+        return RPC_E_WRONG_THREAD;
     };
     if size as usize != size_of::<T>() || version != expected {
         return windows::Win32::Foundation::E_INVALIDARG;

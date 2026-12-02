@@ -52,7 +52,7 @@ impl<T: Any> OwnerSlot<T> {
     pub(crate) fn new(value: Rc<T>) -> Self {
         drain_retired();
         let id = NEXT_ID
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .expect("apartment slot identity exhausted");
         let live = Arc::new(());
         ENTRIES.with(|entries| {

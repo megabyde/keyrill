@@ -1,7 +1,10 @@
 use super::*;
 use crate::com;
 use crate::service::Service;
-use std::sync::{Arc, atomic::{AtomicU32, Ordering}};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
 
 fn frame(current: Rc<dyn Fn() -> bool>) -> Rc<Frame> {
     Rc::new(Frame {
@@ -121,4 +124,30 @@ fn callback_panic_is_contained_and_has_a_distinct_receipt() {
     assert!(frame.panicked.get());
     assert_eq!(frame.value.get().reason, Reason::Exception);
     assert_eq!(frame.value.get().completed, 1);
+}
+
+#[test]
+fn foreign_final_release_defers_frame_retirement_to_owner() {
+    let frame = frame(Rc::new(|| true));
+    let observer = Rc::downgrade(&frame);
+    let session: ITfEditSession = MetadataSession {
+        frame: OwnerSlot::new(frame),
+    }
+    .into();
+    let address = session.into_raw() as usize;
+    let count = std::thread::spawn(move || {
+        let pointer = address as *mut std::ffi::c_void;
+        // SAFETY: this is the one transferred COM reference. The foreign release
+        // deliberately tests that the wrapper never destroys apartment-local state here.
+        unsafe {
+            let table = &**pointer.cast::<*const ITfEditSession_Vtbl>();
+            (table.base__.Release)(pointer)
+        }
+    })
+    .join()
+    .unwrap();
+    assert_eq!(count, 0);
+    assert!(observer.upgrade().is_some());
+    crate::apartment::drain_retired();
+    assert!(observer.upgrade().is_none());
 }

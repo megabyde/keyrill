@@ -147,8 +147,8 @@ fn configure_sdk_rejects_bad_profiles_before_unavailable_package_and_initializes
 #[test]
 fn configure_sdk_checks_thread_reentry_and_panic_fence() {
     let object = windows_core::ComObject::new(ServiceCom {
-        service: Service::new(),
-        configuring: Cell::new(true),
+        service: OwnerSlot::new(Service::new()),
+        configuring: AtomicBool::new(true),
     });
     let configure = object.to_interface::<RawConfigure>();
     let profile = &crate::profiles::PROFILES[0];

@@ -1,8 +1,10 @@
 #![allow(non_snake_case)]
 use super::*;
 use crate::journal::{Backend, Change, Journal};
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 use windows::Win32::Foundation::E_FAIL;
 use windows_core::{BOOL, BSTR, GUID, PCWSTR, implement};
 
@@ -46,13 +48,13 @@ fn profile_string_storage_terminates_descriptions_and_icon_paths() {
 
 #[test]
 fn profile_native_character_counts_preserve_exact_utf16_text() {
-    let state = Rc::new(State {
-        value: RefCell::new(Value::Null),
-        layout: RefCell::new(Value::Null),
-        writes: Cell::new(0),
-        layout_writes: Cell::new(0),
-        failure: Cell::new(Failure::None),
-        layout_failure: Cell::new(Failure::None),
+    let state = Arc::new(State {
+        value: Mutex::new(Value::Null),
+        layout: Mutex::new(Value::Null),
+        writes: AtomicUsize::new(0),
+        layout_writes: AtomicUsize::new(0),
+        failure: Mutex::new(Failure::None),
+        layout_failure: Mutex::new(Failure::None),
         service: None,
     });
     let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
@@ -63,8 +65,8 @@ fn profile_native_character_counts_preserve_exact_utf16_text() {
                 let desired = json!({"description":description,"icon":icon,"index":0});
                 profile_write_with(&provider, index, &desired).unwrap();
                 writes += 1;
-                assert_eq!(*state.value.borrow(), desired);
-                assert_eq!(state.writes.get(), writes);
+                assert_eq!(*state.value.lock().unwrap(), desired);
+                assert_eq!(state.writes.load(Ordering::Relaxed), writes);
             }
         }
     }
@@ -133,16 +135,16 @@ enum Failure {
     Partial,
 }
 struct State {
-    value: RefCell<Value>,
-    layout: RefCell<Value>,
-    writes: Cell<usize>,
-    layout_writes: Cell<usize>,
-    failure: Cell<Failure>,
-    layout_failure: Cell<Failure>,
-    service: Option<Rc<ServiceState>>,
+    value: Mutex<Value>,
+    layout: Mutex<Value>,
+    writes: AtomicUsize,
+    layout_writes: AtomicUsize,
+    failure: Mutex<Failure>,
+    layout_failure: Mutex<Failure>,
+    service: Option<Arc<ServiceState>>,
 }
-#[implement(ITfInputProcessorProfiles)]
-struct Provider(Rc<State>);
+#[implement(ITfInputProcessorProfiles, Agile = false)]
+struct Provider(Arc<State>);
 impl ITfInputProcessorProfiles_Impl for Provider_Impl {
     fn AddLanguageProfile(
         &self,
@@ -168,16 +170,16 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         let expected = PROFILES.iter().find(|p| p.language == language).unwrap();
         assert_eq!(profile, expected.id);
         assert_eq!(index, 0);
-        if matches!(self.0.failure.get(), Failure::Before) {
+        if matches!(*self.0.failure.lock().unwrap(), Failure::Before) {
             return Err(E_FAIL.into());
         }
-        self.0.writes.set(self.0.writes.get() + 1);
-        *self.0.value.borrow_mut() = if matches!(self.0.failure.get(), Failure::Partial) {
+        self.0.writes.fetch_add(1, Ordering::Relaxed);
+        *self.0.value.lock().unwrap() = if matches!(*self.0.failure.lock().unwrap(), Failure::Partial) {
             json!({"description":"partial native effect"})
         } else {
             json!({"description":String::from_utf16(description).unwrap(),"icon":String::from_utf16(icon).unwrap(),"index":0})
         };
-        if matches!(self.0.failure.get(), Failure::After | Failure::Partial) {
+        if matches!(*self.0.failure.lock().unwrap(), Failure::After | Failure::Partial) {
             Err(E_FAIL.into())
         } else {
             Ok(())
@@ -189,8 +191,8 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         _: u16,
         _: *const GUID,
     ) -> windows_core::Result<()> {
-        *self.0.value.borrow_mut() = Value::Null;
-        self.0.writes.set(self.0.writes.get() + 1);
+        *self.0.value.lock().unwrap() = Value::Null;
+        self.0.writes.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
     fn Register(&self, class: *const GUID) -> windows_core::Result<()> {
@@ -307,12 +309,12 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         }
         assert_eq!(language, PROFILES[0].language);
         assert_eq!(layout.0 as usize, 0x04090409);
-        let failure = self.0.layout_failure.get();
+        let failure = *self.0.layout_failure.lock().unwrap();
         if matches!(failure, Failure::Before) {
             return Err(E_FAIL.into());
         }
-        self.0.layout_writes.set(self.0.layout_writes.get() + 1);
-        *self.0.layout.borrow_mut() = if matches!(failure, Failure::Partial) {
+        self.0.layout_writes.fetch_add(1, Ordering::Relaxed);
+        *self.0.layout.lock().unwrap() = if matches!(failure, Failure::Partial) {
             json!("partial native layout")
         } else {
             json!("0x04090409")
@@ -326,15 +328,15 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
 }
 struct Fixture {
     provider: ITfInputProcessorProfiles,
-    state: Rc<State>,
+    state: Arc<State>,
     receipt: Option<Journal>,
     interrupt_after_profile: bool,
 }
 impl Backend for Fixture {
     fn read(&mut self, resource: &str) -> Result<Value> {
         match resource {
-            "profile/en" => Ok(self.state.value.borrow().clone()),
-            "layout/en" => Ok(self.state.layout.borrow().clone()),
+            "profile/en" => Ok(self.state.value.lock().unwrap().clone()),
+            "layout/en" => Ok(self.state.layout.lock().unwrap().clone()),
             _ => panic!("unexpected resource"),
         }
     }
@@ -363,13 +365,13 @@ fn injected_native_profile_hresult_is_not_an_installation_acknowledgement() {
         Failure::After,
         Failure::Partial,
     ] {
-        let state = Rc::new(State {
-            value: RefCell::new(Value::Null),
-            layout: RefCell::new(Value::Null),
-            writes: Cell::new(0),
-            layout_writes: Cell::new(0),
-            failure: Cell::new(failure),
-            layout_failure: Cell::new(Failure::None),
+        let state = Arc::new(State {
+            value: Mutex::new(Value::Null),
+            layout: Mutex::new(Value::Null),
+            writes: AtomicUsize::new(0),
+            layout_writes: AtomicUsize::new(0),
+            failure: Mutex::new(failure),
+            layout_failure: Mutex::new(Failure::None),
             service: None,
         });
         let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
@@ -396,18 +398,18 @@ fn injected_native_profile_hresult_is_not_an_installation_acknowledgement() {
             outcome.is_ok(),
             matches!(failure, Failure::None | Failure::After)
         );
-        state.failure.set(Failure::None);
+        *state.failure.lock().unwrap() = Failure::None;
         let mut recovered = backend.receipt.clone().unwrap();
         if matches!(failure, Failure::Partial) {
             assert!(recovered.reconcile(&mut backend).is_err());
-            assert_eq!(state.writes.get(), 1);
+            assert_eq!(state.writes.load(Ordering::Relaxed), 1);
             assert_eq!(recovered.completed, 0);
         } else {
             recovered.reconcile(&mut backend).unwrap();
-            assert_eq!(*state.value.borrow(), desired);
-            assert_eq!(state.writes.get(), 1);
+            assert_eq!(*state.value.lock().unwrap(), desired);
+            assert_eq!(state.writes.load(Ordering::Relaxed), 1);
             profile_write_with(&backend.provider, 0, &Value::Null).unwrap();
-            assert!(state.value.borrow().is_null());
+            assert!(state.value.lock().unwrap().is_null());
         }
     }
 }
@@ -420,13 +422,13 @@ fn profile_checkpoint_and_substitute_layout_failures_recover_without_replaying_p
         Failure::After,
         Failure::Partial,
     ] {
-        let state = Rc::new(State {
-            value: RefCell::new(Value::Null),
-            layout: RefCell::new(Value::Null),
-            writes: Cell::new(0),
-            layout_writes: Cell::new(0),
-            failure: Cell::new(Failure::None),
-            layout_failure: Cell::new(failure),
+        let state = Arc::new(State {
+            value: Mutex::new(Value::Null),
+            layout: Mutex::new(Value::Null),
+            writes: AtomicUsize::new(0),
+            layout_writes: AtomicUsize::new(0),
+            failure: Mutex::new(Failure::None),
+            layout_failure: Mutex::new(failure),
             service: None,
         });
         let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
@@ -454,8 +456,8 @@ fn profile_checkpoint_and_substitute_layout_failures_recover_without_replaying_p
             ],
         };
         assert!(journal.reconcile(&mut backend).is_err());
-        assert_eq!(state.writes.get(), 1);
-        assert_eq!(state.layout_writes.get(), 0);
+        assert_eq!(state.writes.load(Ordering::Relaxed), 1);
+        assert_eq!(state.layout_writes.load(Ordering::Relaxed), 0);
         backend.interrupt_after_profile = false;
         let mut recovered = backend.receipt.clone().unwrap();
         assert_eq!(recovered.completed, 1);
@@ -463,17 +465,17 @@ fn profile_checkpoint_and_substitute_layout_failures_recover_without_replaying_p
             recovered.reconcile(&mut backend).is_ok(),
             matches!(failure, Failure::None | Failure::After)
         );
-        state.layout_failure.set(Failure::None);
+        *state.layout_failure.lock().unwrap() = Failure::None;
         let mut retried = backend.receipt.clone().unwrap();
         if matches!(failure, Failure::Partial) {
             assert!(retried.reconcile(&mut backend).is_err());
-            assert_eq!(*state.layout.borrow(), json!("partial native layout"));
+            assert_eq!(*state.layout.lock().unwrap(), json!("partial native layout"));
         } else {
             retried.reconcile(&mut backend).unwrap();
-            assert_eq!(*state.layout.borrow(), json!("0x04090409"));
+            assert_eq!(*state.layout.lock().unwrap(), json!("0x04090409"));
         }
-        assert_eq!(state.writes.get(), 1);
-        assert_eq!(state.layout_writes.get(), 1);
+        assert_eq!(state.writes.load(Ordering::Relaxed), 1);
+        assert_eq!(state.layout_writes.load(Ordering::Relaxed), 1);
     }
 }
 
@@ -667,25 +669,25 @@ fn service_view_query_failures_propagate_before_boolean_projection() {
 struct ServiceState {
     roots: ServiceRoots,
     metadata: Value,
-    failure: Cell<Failure>,
-    writes: Cell<usize>,
+    failure: Mutex<Failure>,
+    writes: AtomicUsize,
 }
 impl ServiceState {
     fn apply(&self, present: bool) -> windows_core::Result<()> {
-        if matches!(self.failure.get(), Failure::Before) {
+        if matches!(*self.failure.lock().unwrap(), Failure::Before) {
             return Err(E_FAIL.into());
         }
-        self.writes.set(self.writes.get() + 1);
-        let metadata = if matches!(self.failure.get(), Failure::Partial) {
+        self.writes.fetch_add(1, Ordering::Relaxed);
+        let metadata = if matches!(*self.failure.lock().unwrap(), Failure::Partial) {
             registry::dword(1)
         } else {
             self.metadata.clone()
         };
         self.roots.set(
-            present || matches!(self.failure.get(), Failure::Partial),
+            present || matches!(*self.failure.lock().unwrap(), Failure::Partial),
             &metadata,
         );
-        if matches!(self.failure.get(), Failure::After | Failure::Partial) {
+        if matches!(*self.failure.lock().unwrap(), Failure::After | Failure::Partial) {
             Err(E_FAIL.into())
         } else {
             Ok(())
@@ -694,26 +696,26 @@ impl ServiceState {
 }
 struct ServiceFixture {
     provider: ITfInputProcessorProfiles,
-    state: Rc<ServiceState>,
+    state: Arc<ServiceState>,
     saved: Option<Journal>,
     calls: usize,
     fail_at: usize,
 }
 impl ServiceFixture {
     fn new(metadata: Value, failure: Failure) -> Self {
-        let service = Rc::new(ServiceState {
+        let service = Arc::new(ServiceState {
             roots: ServiceRoots::new(),
             metadata,
-            failure: Cell::new(failure),
-            writes: Cell::new(0),
+            failure: Mutex::new(failure),
+            writes: AtomicUsize::new(0),
         });
-        let state = Rc::new(State {
-            value: RefCell::new(Value::Null),
-            layout: RefCell::new(Value::Null),
-            writes: Cell::new(0),
-            layout_writes: Cell::new(0),
-            failure: Cell::new(Failure::None),
-            layout_failure: Cell::new(Failure::None),
+        let state = Arc::new(State {
+            value: Mutex::new(Value::Null),
+            layout: Mutex::new(Value::Null),
+            writes: AtomicUsize::new(0),
+            layout_writes: AtomicUsize::new(0),
+            failure: Mutex::new(Failure::None),
+            layout_failure: Mutex::new(Failure::None),
             service: Some(service.clone()),
         });
         Self {
@@ -780,9 +782,9 @@ fn service_native_effects_recover_from_every_checkpoint_without_replay() {
                     Journal::parse(&serde_json::to_vec(&saved.value()).unwrap()).unwrap();
                 recovered.reconcile(&mut backend).unwrap();
                 assert_eq!(backend.state.roots.read().unwrap(), !before);
-                assert_eq!(backend.state.writes.get(), 1, "interruption {fail_at}");
+                assert_eq!(backend.state.writes.load(Ordering::Relaxed), 1, "interruption {fail_at}");
                 recovered.reconcile(&mut backend).unwrap();
-                assert_eq!(backend.state.writes.get(), 1);
+                assert_eq!(backend.state.writes.load(Ordering::Relaxed), 1);
             }
         }
     }
@@ -805,13 +807,13 @@ fn service_hresult_acknowledgement_requires_fresh_valid_metadata() {
                     );
                     assert_eq!(backend.saved.as_ref().unwrap().completed, 0);
                 }
-                backend.state.failure.set(Failure::None);
+                *backend.state.failure.lock().unwrap() = Failure::None;
                 let mut recovered = backend.saved.clone().unwrap();
                 assert_eq!(
                     recovered.reconcile(&mut backend).is_err(),
                     matches!(failure, Failure::Partial)
                 );
-                assert_eq!(backend.state.writes.get(), 1);
+                assert_eq!(backend.state.writes.load(Ordering::Relaxed), 1);
             }
         }
     }
@@ -826,7 +828,7 @@ fn existing_service_boolean_receipt_skips_register_and_refuses_later_metadata_dr
         let mut old_receipt =
             Journal::parse(&serde_json::to_vec(&original.value()).unwrap()).unwrap();
         old_receipt.reconcile(&mut backend).unwrap();
-        assert_eq!(backend.state.writes.get(), 0);
+        assert_eq!(backend.state.writes.load(Ordering::Relaxed), 0);
         let equivalent = if metadata.is_null() {
             registry::string("1")
         } else {
@@ -835,11 +837,11 @@ fn existing_service_boolean_receipt_skips_register_and_refuses_later_metadata_dr
         backend.state.roots.set(true, &equivalent);
         let mut recovered = backend.saved.clone().unwrap();
         recovered.reconcile(&mut backend).unwrap();
-        assert_eq!(backend.state.writes.get(), 0);
+        assert_eq!(backend.state.writes.load(Ordering::Relaxed), 0);
         backend.state.roots.set(true, &registry::dword(1));
         let mut recovered = backend.saved.clone().unwrap();
         assert!(recovered.reconcile(&mut backend).is_err());
-        assert_eq!(backend.state.writes.get(), 0);
+        assert_eq!(backend.state.writes.load(Ordering::Relaxed), 0);
         backend.state.roots.set(true, &metadata);
         registry::write(
             HKEY_CURRENT_USER,
@@ -850,6 +852,6 @@ fn existing_service_boolean_receipt_skips_register_and_refuses_later_metadata_dr
         )
         .unwrap();
         assert!(recovered.reconcile(&mut backend).is_err());
-        assert_eq!(backend.state.writes.get(), 0);
+        assert_eq!(backend.state.writes.load(Ordering::Relaxed), 0);
     }
 }
