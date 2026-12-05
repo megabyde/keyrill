@@ -24,14 +24,14 @@ pub const PROFILES: [Profile; 2] = [
         id: GUID::from_u128(0x0d52a994_9eb5_44ab_b18f_603dc5f69671),
         language: 0x0409,
         layout: "00000409",
-        description: "Keyrill English",
+        description: "Keyrill EN",
         mode: 1,
     },
     Profile {
         id: GUID::from_u128(0x4c1e583c_f8e5_4b7d_b66c_b7e7319aed51),
         language: 0x0419,
         layout: "00000419",
-        description: "Keyrill Русский",
+        description: "Keyrill RU",
         mode: 2,
     },
 ];

@@ -53,7 +53,7 @@ Keyrill исправляет ошибки раскладки при наборе
 
 ### Работа в Windows
 
-Выберите **Keyrill English** или **Keyrill Русский**. Автоматическое исправление по умолчанию
+Выберите **Keyrill EN** или **Keyrill RU**. Автоматическое исправление по умолчанию
 выключено. Чтобы включить его, выберите **Enable automatic correction in admitted controls** в
 Keyrill Settings.
 

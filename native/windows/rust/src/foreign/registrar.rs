@@ -175,10 +175,7 @@ mod tests {
 
     #[test]
     fn profile_description_storage_has_a_trailing_nul() {
-        for (profile, expected) in PROFILES
-            .iter()
-            .zip(["Keyrill English\0", "Keyrill Русский\0"])
-        {
+        for (profile, expected) in PROFILES.iter().zip(["Keyrill EN\0", "Keyrill RU\0"]) {
             assert_eq!(
                 description_buffer(profile.description),
                 expected.encode_utf16().collect::<Vec<_>>()
