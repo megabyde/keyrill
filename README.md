@@ -47,8 +47,8 @@ The [macOS application tiers](docs/macos.md#application-tiers) list the built-in
 
 ### Windows
 
-Select **Keyrill English** or **Keyrill Русский**. Automatic correction starts off. To turn it on,
-select **Enable automatic correction in admitted controls** in Keyrill Settings.
+Select **Keyrill EN** or **Keyrill RU**. Automatic correction starts off. To turn it on, select
+**Enable automatic correction in admitted controls** in Keyrill Settings.
 
 > [!NOTE]
 > Windows correction was verified in the main editing field of Notepad 11.2609.11.0 x64. Fields
