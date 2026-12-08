@@ -1,4 +1,4 @@
-<!-- translation of README.md at b3fa1d6a584115cc9314b98664d2daefc359ed5b -->
+<!-- translation of README.md at 458dc506c03b51f65459b8463afe81bbe97c7b8a -->
 
 # Keyrill
 
@@ -53,9 +53,8 @@ Keyrill исправляет ошибки раскладки при наборе
 
 ### Работа в Windows
 
-Выберите **Keyrill English** или **Keyrill Русский**. Автоматическое исправление по умолчанию
-выключено. Чтобы включить его, выберите **Enable automatic correction in admitted controls** в
-Keyrill Settings.
+Выберите **Keyrill EN** или **Keyrill RU**. Автоматическое исправление по умолчанию выключено. Чтобы
+включить его, выберите **Enable automatic correction in admitted controls** в Keyrill Settings.
 
 > [!NOTE]
 > Исправление проверено в основном поле редактора Блокнота 11.2609.11.0 x64. В неподдерживаемых

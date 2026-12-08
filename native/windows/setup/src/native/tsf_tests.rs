@@ -30,8 +30,8 @@ fn read_only_native_profile_qualification_preflight() {
 #[test]
 fn profile_string_storage_terminates_descriptions_and_icon_paths() {
     for (value, expected) in [
-        ("Keyrill English", "Keyrill English\0"),
-        ("Keyrill Русский", "Keyrill Русский\0"),
+        ("Keyrill EN", "Keyrill EN\0"),
+        ("Keyrill RU", "Keyrill RU\0"),
         ("", "\0"),
         ("Я🔑", "Я🔑\0"),
         (r"C:\Keyrill\Русский🔑.ico", "C:\\Keyrill\\Русский🔑.ico\0"),
