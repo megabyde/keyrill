@@ -1,5 +1,6 @@
 // Controlled native tests: the settings window's edited copy, driven through its controls. No
-// window is shown, no dialog opens and no defaults or files are touched.
+// window is shown, no dialog opens, no defaults are touched and files are written only under a
+// temporary directory.
 #import <Cocoa/Cocoa.h>
 
 #include <cstdio>
@@ -236,6 +237,45 @@ void testLearnedWordsChoice() {
   CHECK(controller.errorLabel.stringValue.length == 0);
 }
 
+// A home reached through a symbolic link still accepts the list the panel names by its real path
+void testLearnedWordsThroughLinkedHome() {
+  currentTest = "learned_words_through_linked_home";
+  NSFileManager *files = NSFileManager.defaultManager;
+  NSString *root = [NSTemporaryDirectory()
+      stringByAppendingPathComponent:[NSString stringWithFormat:@"keyrill-preferences-%d",
+                                                                NSProcessInfo.processInfo
+                                                                    .processIdentifier]];
+  NSString *tail = @"Library/Group Containers/group.com.apple.AppleSpell/Library/Spelling";
+  NSString *real =
+      [[root stringByAppendingPathComponent:@"real"] stringByAppendingPathComponent:tail];
+  NSString *home = [root stringByAppendingPathComponent:@"home"];
+  CHECK([files createDirectoryAtPath:real
+         withIntermediateDirectories:YES
+                          attributes:nil
+                               error:nil]);
+  CHECK([files createFileAtPath:[real stringByAppendingPathComponent:@"LocalDictionary"]
+                       contents:[NSData data]
+                     attributes:nil]);
+  CHECK([files createSymbolicLinkAtPath:home
+                    withDestinationPath:[root stringByAppendingPathComponent:@"real"]
+                                  error:nil]);
+  KRPreferencesController *controller = [[KRPreferencesController alloc] initWithPreferences:@{}
+      learnedWordsPath:[[home stringByAppendingPathComponent:tail]
+                           stringByAppendingPathComponent:@"LocalDictionary"]
+      apply:^BOOL(NSDictionary *next) {
+        (void)next;
+        return NO;
+      }];
+  controller.chooseFile = ^NSURL *(NSString *name) {
+    (void)name;
+    return [NSURL fileURLWithPath:[real stringByAppendingPathComponent:@"LocalDictionary"]];
+  };
+  [controller.chooseLearnedWords performClick:nil];
+  CHECK(controller.learnedWordsEnabled.state == NSControlStateValueOn);
+  CHECK(controller.errorLabel.stringValue.length == 0);
+  [files removeItemAtPath:root error:nil];
+}
+
 // Cancel after a refused Save applies nothing, restores every control from the snapshot and
 // clears the error
 void testCancelDiscardsEdits() {
@@ -399,6 +439,7 @@ int main() {
     testUnusablePathsRefused();
     testChosenClearedAndUntouchedPaths();
     testLearnedWordsChoice();
+    testLearnedWordsThroughLinkedHome();
     testCancelDiscardsEdits();
     testFailedApplyRetainsEdits();
     testDefaultCheckboxes();
