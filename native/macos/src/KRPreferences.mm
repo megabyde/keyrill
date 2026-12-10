@@ -197,8 +197,9 @@ NSTextField *label(NSString *text) {
   NSURL *url = _chooseFile(kLearnedName);
   if (!url)
     return;
-  if (!url.isFileURL || ![url.path.stringByStandardizingPath
-                            isEqualToString:_learnedWordsPath.stringByStandardizingPath]) {
+  // The panel may return the file through a resolved home, so both sides resolve links
+  if (!url.isFileURL || ![url.path.stringByResolvingSymlinksInPath
+                            isEqualToString:_learnedWordsPath.stringByResolvingSymlinksInPath]) {
     _errorLabel.stringValue =
         @"Choose LocalDictionary in Apple's AppleSpell/Library/Spelling folder.";
     return;
