@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 keyrill-windows-build = { path = "../build-support", version = "=0.1.0" }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [target.'cfg(windows)'.dependencies]
 keyrill-windows = { path = "../rust", version = "=0.1.0" }
