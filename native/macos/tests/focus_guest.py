@@ -1,0 +1,180 @@
+"""Guest half of the TextEdit and Safari source persistence test."""
+
+import hashlib
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+app = Path.home() / "Library/Input Methods/KeyrillAlpha.app"
+probe = root / "focus_guest"
+focused = threading.Event()
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=15).strip()
+
+
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        body = b""
+        if self.path == "/":
+            body = b"""<!doctype html><meta charset=utf-8>
+<title>Keyrill VM</title><textarea autofocus spellcheck=false></textarea>
+<script>
+const field = document.querySelector('textarea');
+let pending = Promise.resolve();
+const signal = () => {
+    const path = document.hasFocus() && document.activeElement === field ? '/focus' : '/blur';
+    pending = pending.then(() => fetch(path, {cache:'no-store'}));
+};
+window.addEventListener('focus',signal,true);
+window.addEventListener('blur',signal,true);
+field.focus();
+signal();
+</script>"""
+        elif self.path == "/focus":
+            focused.set()
+        elif self.path == "/blur":
+            focused.clear()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def stable(host, expected=None):
+    deadline = time.monotonic() + 12
+    # Require consecutive samples after the browser and WindowServer agree on focus.
+    previous = None
+    count = 0
+    while time.monotonic() < deadline:
+        state = output(probe, "status").split()
+        front, source, pid = state
+        if previous != state:
+            print(" ".join(state), flush=True)
+            previous = state
+            count = 0
+        if (
+            front == host
+            and focused.is_set() == (host == "browser")
+            and (expected is None or (expected == source and pid != "0"))
+        ):
+            count += 1
+            if count == 4:
+                return source, pid
+        else:
+            count = 0
+        time.sleep(0.1)
+    raise RuntimeError(
+        f"setup failed: expected {host} {expected}, last {previous}, page focused={focused.is_set()}"
+    )
+
+
+def main():
+    if (
+        root != Path("/Volumes/My Shared Files/fixture")
+        or len(sys.argv) != 2
+        or not sys.argv[1].startswith("keyrill-focus-")
+        or (root / "guest-id").read_text() != sys.argv[1]
+    ):
+        raise RuntimeError("start the test with ./tools/verify macos-focus")
+    if (
+        not output("sysctl", "-n", "hw.model").startswith("VirtualMac")
+        or output("launchctl", "managername") != "Aqua"
+    ):
+        raise RuntimeError("requires a disposable macOS guest with an Aqua login")
+    if (
+        app.exists()
+        or app.is_symlink()
+        or any(
+            subprocess.run(["pgrep", "-x", p], check=False, stdout=subprocess.DEVNULL).returncode
+            != 1
+            for p in ("Safari", "TextEdit", "KeyrillAlpha")
+        )
+    ):
+        raise RuntimeError("requires a clean guest")
+    print(output("sw_vers"), flush=True)
+    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Page) as server:
+        archive = root / "KeyrillAlpha.zip"
+        print("archive", hashlib.sha256(archive.read_bytes()).hexdigest(), flush=True)
+        app.parent.mkdir(parents=True, exist_ok=True)
+        output("ditto", "-x", "-k", archive, app.parent)
+        if not app.is_dir() or app.is_symlink():
+            raise RuntimeError("expected KeyrillAlpha.app")
+        output("codesign", "--verify", "--strict", app)
+        print(
+            "executable",
+            hashlib.sha256((app / "Contents/MacOS/KeyrillAlpha").read_bytes()).hexdigest(),
+            flush=True,
+        )
+        for app_name in ("Finder", "Dock"):
+            for _ in range(60):
+                if (
+                    subprocess.run(
+                        ["pgrep", "-x", app_name], check=False, stdout=subprocess.DEVNULL
+                    ).returncode
+                    == 0
+                ):
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError("desktop not ready")
+        # Wait for a responsive desktop and a focused text field before opening Keyboard settings.
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
+        stable("browser")
+        output(probe, "register")
+        output(probe, "enable")
+        # System Settings can still be waiting for confirmation after TISEnableInputSource returns.
+        deadline = time.monotonic() + 45
+        operation = "confirm"
+        while time.monotonic() < deadline:
+            result = subprocess.run([probe, operation], timeout=5, check=False)
+            if result.returncode == 0:
+                break
+            if result.returncode == 5:
+                operation = "enabled"
+            elif result.returncode != 4:
+                raise RuntimeError("guest cannot verify the test input method")
+            time.sleep(0.25)
+        else:
+            raise RuntimeError("parent input method not enabled")
+        output(probe, "modes")
+        # Fresh registrations can require another login for automatic launch. Start the
+        # server in the background so this test measures focus changes in one login.
+        output("open", "-g", app)
+        output("open", "-b", "com.apple.Safari")
+        stable("browser")
+        output(probe, "EN")
+        started = stable("browser", "EN")
+        doc = Path(tmp) / "Keyrill.txt"
+        doc.touch()
+        output("open", "-b", "com.apple.TextEdit", doc)
+        if stable("editor") != started:
+            raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
+        failures = 0
+        for mode in ("RU", "EN", "RU", "EN"):
+            print("select", mode, flush=True)
+            output(probe, mode)
+            initial = stable("editor", mode)
+            output("open", "-b", "com.apple.Safari")
+            away = stable("browser")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            back = stable("editor")
+            passed = initial == away == back == (mode, started[1])
+            failures += not passed
+            print(mode, initial, away, back, "passed" if passed else "failed", flush=True)
+        return int(failures != 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

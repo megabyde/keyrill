@@ -36,6 +36,32 @@ terminal that forwards consumed keys. One test, `compatibility_known_interleavin
 schedule where a typed character is deleted and the word corrupted; it documents the backend's limit
 and is not integrity evidence.
 
+On macOS, `./tools/verify` and `./tools/verify sanitize` move focus between two text views in a
+hidden AppKit window and back. The second view serves as either a document or a field editor. Each
+case runs in EN and RU, with and without marked text. The tests check the layout requests, mode
+readback, both documents and the caret after typing resumes. AppKit moves focus. The test supplies
+the IMK callbacks, so it can't tell which input source macOS selects when switching applications.
+
+### macOS focus test
+
+On Apple Silicon with [Tart](https://tart.run/quick-start/) 2.43.0, run `./tools/verify macos-focus`
+to build the app and check it in a fresh macOS VM. To check a particular build, pass the path to a
+trusted ZIP containing `KeyrillAlpha.app`. The first run downloads about 32 GB. Tart caches the
+[base image](https://github.com/cirruslabs/macos-image-templates). The test gives the VM 4 cores and
+8 GiB of memory and deletes the clone when it finishes.
+
+The VM has no external network connection. It mounts the test files and ZIP read-only. Inside the
+guest the test installs Keyrill, confirms the request to enable it in Keyboard settings and checks
+that the parent input source is enabled. This uses the guest image's existing Accessibility access.
+It leaves the host's input sources and permissions alone.
+
+The test launches the server in the background because a fresh installation can take another login
+to start automatically. It selects Keyrill EN in Safari, opens a blank TextEdit document, selects
+RU, switches to Safari and returns to TextEdit. It repeats the trip in EN, then runs both cases
+again. It checks the focused control, selected source and Keyrill process at each stop. The page
+reports focus and blur over loopback. The test covers a textarea, leaves the address bar alone and
+sends no keystrokes.
+
 ## Regression schedules
 
 [`regressions.json`](regressions.json) lists sixteen schedules (R01–R16) any adapter has to answer.
@@ -125,8 +151,8 @@ measured end to end yet.
 
 CI runs on each change: the default check on macOS, Windows and Linux, the sanitizers, audit,
 coverage, Miri, fuzzing and evaluation on macOS, and the Markdown check and the site build on Linux.
-The browser fixture's self-check runs only locally (`./tools/verify browser-fixture`). The run page
-has the results and the line-level coverage report, so this page doesn't repeat numbers that go
+The Linux job also runs the browser fixture's self-check (`./tools/verify browser-fixture`). The run
+page has the results and the line-level coverage report, so this page doesn't repeat numbers that go
 stale.
 
 Physical results, for the build that produced them: on the v0.1.0 source the maintainer typed by

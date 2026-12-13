@@ -1,4 +1,4 @@
-<!-- translation of docs/development.md at 7c03a639a3aff2ca262cda71e0a7b3d0066cdbcf -->
+<!-- translation of docs/development.md at 7d20498cde6c6d3fb775665c1930c888c84397e6 -->
 
 # Разработка
 
@@ -48,6 +48,7 @@ $ ./tools/verify
 | `sanitize` | macOS | Нативные тесты под ASan/UBSan; библиотека на Rust не инструментируется |
 | `sanitize` | Windows x64, среда выполнения MSVC ASan, закреплённая версия Rust | Экспериментальный Rust AddressSanitizer. `RUSTC_BOOTSTRAP` задаётся только для дочернего процесса. Контрольный тест должен обнаружить ошибку доступа к памяти. Готовая стандартная библиотека и код Windows не инструментируются |
 | `browser-fixture` | Node 18+ | Детерминированные проверки браузерного стенда на JavaScript |
+| `macos-focus` | Apple Silicon, [Tart](https://tart.run/quick-start/) 2.43.0 | [Переключение между TextEdit и Safari в одноразовой виртуальной машине с macOS](testing.ru.md#%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0-%D1%81%D0%BC%D0%B5%D0%BD%D1%8B-%D1%84%D0%BE%D0%BA%D1%83%D1%81%D0%B0-%D0%B2-macos) |
 | `markdown` | uv | mdformat и pymarkdown закреплённых версий по всей документации и сверка русских переводов с исходными страницами; `markdown fix` переформатирует файлы |
 | `site` | mdbook 0.5.4, mdbook-mermaid 0.17.1 | Сборка сайта, публикуемого `pages.yml`, в каталог `target/site/book`; при битой ссылке сборка прекращается |
 | `audit` | cargo-deny 0.20.2 | Проверка уязвимостей, источников, лицензий и запретов для графов зависимостей приложения и фаззинга |

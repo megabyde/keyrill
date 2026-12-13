@@ -1,6 +1,6 @@
 // Controlled native tests: KRSession, KRCompatibilitySession and the controller against the real
-// Rust engine, a scripted in-process IMKTextInput client and an offscreen NSTextView. No window,
-// input source, event tap or host application is involved, so these results are controlled-native
+// Rust engine, scripted in-process IMKTextInput clients and offscreen AppKit views. No visible
+// window, input source, event tap or host application is involved, so these are controlled-native
 // evidence only, never system IMK evidence.
 //
 // Each test is a schedule: keys, client faults and lifecycle calls in a fixed order, with the
@@ -95,6 +95,7 @@ static const NSString *kTestBundle = @"org.keyrill.test.client";
 @property(nonatomic) BOOL misplaceCaretOnMark;
 /// Input modes requested through selectInputMode, in order.
 @property(nonatomic) NSMutableArray<NSString *> *selectedModes;
+@property(nonatomic) NSMutableArray<NSString *> *keyboardOverrides;
 /// Invoked with the call's name at the entry of bundleIdentifier, selectedRange, markedRange,
 /// stringFromRange, both writes and selectInputMode, and once more after each write's effect
 /// ("setMarkedText+after", "insertText+after").
@@ -113,6 +114,7 @@ static const NSString *kTestBundle = @"org.keyrill.test.client";
     _marked = NSMakeRange(NSNotFound, 0);
     _bundle = [kTestBundle copy];
     _selectedModes = [NSMutableArray array];
+    _keyboardOverrides = [NSMutableArray array];
   }
   return self;
 }
@@ -234,7 +236,7 @@ static const NSString *kTestBundle = @"org.keyrill.test.client";
   return @[];
 }
 - (void)overrideKeyboardWithKeyboardNamed:(NSString *)name {
-  (void)name;
+  [_keyboardOverrides addObject:name];
 }
 - (void)selectInputMode:(NSString *)mode {
   [_selectedModes addObject:mode];
@@ -2760,6 +2762,24 @@ void testControllerCorrectionSwitchAndReversal() {
     CHECK(documentIs(client, withAffixes(@"привет "), after(@"привет "), kNoMark));
   }
   {
+    // A foreign mode with the same suffix cannot acknowledge our request or keep its mark.
+    ControllerHarness h(preferences);
+    FakeClient *client = fixtureClient();
+    client.bundle = @"com.apple.TextEdit";
+    [h.controller activateServer:client];
+    h.echo(KR_EN, client);
+    h.settle();
+    CHECK(h.type(client, @"ghbdtn "));
+    runMainQueue();
+    CHECK([client.selectedModes isEqualToArray:@[ russian ]]);
+    long tag = kTextServiceInputModePropertyTag;
+    CHECK([[h.controller valueForTag:tag client:client] isEqual:english]);
+    [h.controller setValue:@"org.example.other.Russian" forTag:tag client:client];
+    CHECK(documentIs(client, withAffixes(@"привет "), after(@"привет "), kNoMark));
+    CHECK([[h.controller valueForTag:tag client:client] isEqual:english]);
+    CHECK([client.keyboardOverrides isEqualToArray:@[ @"com.apple.keylayout.US" ]]);
+  }
+  {
     // A client that commits its mark during the switch: the readback check refuses the reversal
     ControllerHarness h(preferences);
     FakeClient *client = fixtureClient();
@@ -2933,6 +2953,153 @@ void testControllerTierOverride() {
   runMainQueue();
   CHECK([h.menuTitles() containsObject:@"This app's setting couldn't be saved"]);
   CHECK([h.controller handleEvent:command(kVK_ANSI_K) client:client]);
+}
+
+// IMK can activate the next controller before it deactivates the previous one.
+void testControllerKeyboardOverrideAfterFocusChange() {
+  currentTest = "controller_keyboard_override_after_focus_change";
+  NSString *us = @"com.apple.keylayout.US";
+  NSString *ru = @"com.apple.keylayout.Russian";
+  for (BOOL duringRouting : {NO, YES}) {
+    ControllerHarness h(@{});
+    KeyrillAlphaController *next = [[KeyrillAlphaController alloc] initWithServer:nil
+                                                                         delegate:nil
+                                                                           client:nil];
+    next.secureInputEnabled = h.controller.secureInputEnabled;
+    FakeClient *first = fixtureClient();
+    FakeClient *second = fixtureClient();
+    first.bundle = second.bundle = @"com.apple.Safari";
+    h.echo(KR_EN, first);
+    CHECK(first.keyboardOverrides.count == 0);
+    if (duringRouting) {
+      first.hook = ^(NSString *call) {
+        if ([call isEqualToString:@"bundleIdentifier"])
+          [next activateServer:second];
+      };
+    }
+    [h.controller activateServer:first];
+    first.hook = nil;
+    if (!duringRouting)
+      [next activateServer:second];
+    CHECK(KeyrillAlphaController.activeController == next);
+    CHECK(first.keyboardOverrides.count == (duringRouting ? 0u : 1u));
+
+    // A late mode echo updates the old controller's mode for its next activation.
+    h.echo(KR_RU, first);
+    [next setValue:[KeyrillAlphaController inputModeForMode:KR_RU]
+            forTag:kTextServiceInputModePropertyTag
+            client:second];
+    CHECK(first.keyboardOverrides.count == (duringRouting ? 0u : 1u));
+    CHECK([second.keyboardOverrides isEqualToArray:@[ ru ]]);
+    [next deactivateServer:second];
+    [h.controller activateServer:first];
+    CHECK([first.keyboardOverrides isEqualToArray:(duringRouting ? @[ ru ] : @[ us, ru ])]);
+    CHECK(first.selectedModes.count == 0 && second.selectedModes.count == 0);
+    CHECK(first.writes == 0 && second.writes == 0);
+  }
+}
+
+// Drive AppKit's first responder through an editor, a second document or a field editor, and
+// back. IMK lifecycle calls are scripted, including a late deactivation on the return leg.
+void testControllerFocusRoundTrip(BOOL withMark) {
+  currentTest = withMark ? "controller_focus_round_trip_with_mark" : "controller_focus_round_trip";
+  [NSApplication sharedApplication];
+  for (BOOL fieldEditor : {NO, YES}) {
+    for (uint32_t mode : {KR_RU, KR_EN}) {
+      ControllerHarness h(@{});
+      KeyrillAlphaController *other = [[KeyrillAlphaController alloc] initWithServer:nil
+                                                                            delegate:nil
+                                                                              client:nil];
+      other.secureInputEnabled = h.controller.secureInputEnabled;
+      NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 200)
+                                                     styleMask:NSWindowStyleMaskBorderless
+                                                       backing:NSBackingStoreBuffered
+                                                         defer:YES];
+      NSString *initial = withAffixes(@"");
+      TextViewClient *a = [[TextViewClient alloc] initWithText:initial caret:kPrefix.length];
+      TextViewClient *b = [[TextViewClient alloc] initWithText:initial caret:kPrefix.length];
+      b.bundle = @"com.apple.Safari";
+      b.view.fieldEditor = fieldEditor;
+      [window.contentView addSubview:a.view];
+      [window.contentView addSubview:b.view];
+      NSString *identifier = [KeyrillAlphaController inputModeForMode:mode];
+      NSString *layout = mode == KR_RU ? @"com.apple.keylayout.Russian" : @"com.apple.keylayout.US";
+      NSString *unit = mode == KR_RU ? @"р" : @"h";
+      long tag = kTextServiceInputModePropertyTag;
+      CHECK([window makeFirstResponder:a.view] && window.firstResponder == a.view);
+      [h.controller activateServer:a];
+      CHECK(![h.controller valueForTag:tag client:a] && !a.keyboardOverrides.count);
+      h.echo(mode, a);
+      CHECK([[h.controller valueForTag:tag client:a] isEqual:identifier]);
+      if (withMark)
+        CHECK(h.type(a, unit) && a.view.hasMarkedText);
+      [h.controller deactivateServer:a];
+      CHECK(!a.view.hasMarkedText);
+
+      CHECK([window makeFirstResponder:b.view] && window.firstResponder == b.view);
+      [other activateServer:b];
+      [other setValue:identifier forTag:tag client:b];
+      CHECK([[other valueForTag:tag client:b] isEqual:identifier]);
+      CHECK([b.keyboardOverrides isEqualToArray:@[ layout ]]);
+      CHECK([window makeFirstResponder:a.view] && window.firstResponder == a.view);
+      [h.controller activateServer:a];
+      [other deactivateServer:b];
+      runMainQueue();
+      CHECK(KeyrillAlphaController.activeController == h.controller);
+      CHECK([[h.controller valueForTag:tag client:a] isEqual:identifier]);
+      CHECK([a.keyboardOverrides isEqualToArray:(@[ layout, layout ])]);
+      CHECK(a.selectedModes.count == 0 && b.selectedModes.count == 0);
+      NSString *before = withMark ? unit : @"";
+      CHECK(a.writes == (withMark ? 2u : 0u) && b.writes == 0);
+      CHECK([a.view.string isEqualToString:withAffixes(before)] && !a.view.hasMarkedText);
+      CHECK(NSEqualRanges(a.view.selectedRange, NSMakeRange(after(before), 0)));
+      if (withMark) {
+        // AppKit gets the separator after the word that was committed on focus loss.
+        CHECK(!h.type(a, @" "));
+        [a.view insertText:@" " replacementRange:kNoMark];
+        before = [before stringByAppendingString:@" "];
+      }
+      // The first key after the round trip must still reach the original editor.
+      CHECK(h.type(a, unit) && a.view.hasMarkedText);
+      [h.controller commitComposition:a];
+      NSString *result = [before stringByAppendingString:unit];
+      CHECK([a.view.string isEqualToString:withAffixes(result)] && !a.view.hasMarkedText);
+      CHECK(NSEqualRanges(a.view.selectedRange, NSMakeRange(after(result), 0)));
+      CHECK([b.view.string isEqualToString:initial] && b.writes == 0 && !b.view.hasMarkedText);
+      [h.controller setValue:@"org.example.other.Russian" forTag:tag client:a];
+      [h.controller setValue:@"org.example.other.English" forTag:tag client:a];
+      CHECK([[h.controller valueForTag:tag client:a] isEqual:identifier]);
+      CHECK(a.keyboardOverrides.count == 2);
+      [h.controller deactivateServer:a];
+    }
+  }
+}
+
+void testControllerReentrantModeChange() {
+  currentTest = "controller_reentrant_mode_change";
+  ControllerHarness h(@{});
+  FakeClient *client = fixtureClient();
+  client.bundle = @"com.apple.TextEdit";
+  [h.controller activateServer:client];
+  h.echo(KR_RU, client);
+  CHECK(h.type(client, @"р"));
+  ControllerHarness *harness = &h;
+  __weak FakeClient *weakClient = client;
+  __block BOOL fired = NO;
+  client.hook = ^(NSString *call) {
+    if (!fired && [call isEqualToString:@"insertText+after"]) {
+      fired = YES;
+      harness->echo(KR_RU, weakClient);
+    }
+  };
+  h.echo(KR_EN, client);
+  client.hook = nil;
+  CHECK(fired && client.writes == 2 && client.selectedModes.count == 0);
+  CHECK(documentIs(client, withAffixes(@"р"), after(@"р"), kNoMark));
+  NSString *ru = @"com.apple.keylayout.Russian";
+  CHECK([client.keyboardOverrides isEqualToArray:(@[ ru, ru ])]);
+  CHECK([[h.controller valueForTag:kTextServiceInputModePropertyTag client:client]
+      isEqual:[KeyrillAlphaController inputModeForMode:KR_RU]]);
 }
 
 // A reentrant lifecycle change during deferred routing leaves the newer activation in charge, and
@@ -3120,6 +3287,10 @@ int main() {
     testControllerCorrectionSwitchAndReversal();
     testControllerTierRouting();
     testControllerTierOverride();
+    testControllerKeyboardOverrideAfterFocusChange();
+    testControllerFocusRoundTrip(NO);
+    testControllerFocusRoundTrip(YES);
+    testControllerReentrantModeChange();
     testControllerReentrantDeferredRouting();
     testControllerSecureInputCancelsQueuedSwitch();
     testControllerSecureInputBeforeCharacters();

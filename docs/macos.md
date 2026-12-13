@@ -230,6 +230,15 @@ lifecycle callback. It doesn't consult TIS: in the input method's process
 isn't enabled in Input Sources silently stays unselected. `_mode` changes only on IMK's mode echo,
 and keys typed before the echo arrives still use the old mode.
 
+Before IMK supplies a mode, the controller handles keys as English, leaves the keyboard layout alone
+and returns `nil` for the input mode. Once IMK supplies a Keyrill mode, `valueForTag:client:`
+returns its full identifier. If another mode arrives while the client is committing a word, the
+newer mode wins.
+
+IMK can activate a second controller before it tells the first one about a mode change. The first
+controller remembers the mode and applies the layout on its next activation. Only the active
+controller calls `overrideKeyboardWithKeyboardNamed:`.
+
 ```mermaid
 sequenceDiagram
     participant S as KRSession

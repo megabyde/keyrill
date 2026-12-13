@@ -1,4 +1,4 @@
-<!-- translation of docs/learn/reentrancy-and-tests.md at b079d59c0af6676fc7b52e7adcbcd10e6736217c -->
+<!-- translation of docs/learn/reentrancy-and-tests.md at 34644af56542e6d3a719e444e17606b6e7481684 -->
 
 # Реентерабельность и тесты
 
@@ -419,7 +419,7 @@ Python для этого служит [Hypothesis](https://hypothesis.readthedoc
 Перехватчик — свойство-блок, которое вызывается при входе в каждый метод клиента и ещё раз после
 того, как подействовала каждая запись:
 
-[`native/macos/tests/session_tests.mm:138-157`](../../native/macos/tests/session_tests.mm#L138-L157)
+[`native/macos/tests/session_tests.mm:140-159`](../../native/macos/tests/session_tests.mm#L140-L159)
 
 ```obj-c++
 - (void)setMarkedText:(id)string
@@ -448,7 +448,7 @@ Python для этого служит [Hypothesis](https://hypothesis.readthedoc
 каждом шаге протокола: перехватчик служит точкой внедрения, а тест выбирает шаг и вид сбоя.
 Рассмотрим полный тест, который повторно входит в сеанс изнутри его собственной записи:
 
-[`native/macos/tests/session_tests.mm:1786-1810`](../../native/macos/tests/session_tests.mm#L1786-L1810)
+[`native/macos/tests/session_tests.mm:1788-1812`](../../native/macos/tests/session_tests.mm#L1788-L1812)
 
 ```obj-c++
 // IMK asks for a commit from inside the first mark write, after its effect. The nested finish

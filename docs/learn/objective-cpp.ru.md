@@ -1,4 +1,4 @@
-<!-- translation of docs/learn/objective-cpp.md at 48785d3f17d6183c5488c1ade35ae0aead1d0165 -->
+<!-- translation of docs/learn/objective-cpp.md at c7a0e56a06eabc8c6a73b340fb5084f0143a581f -->
 
 # Objective-C++
 
@@ -172,7 +172,7 @@ struct CallbackScope {
 };
 ```
 
-[`native/macos/src/KRController.mm:614-618`](../../native/macos/src/KRController.mm#L614-L618)
+[`native/macos/src/KRController.mm:642-646`](../../native/macos/src/KRController.mm#L642-L646)
 
 ```obj-c++
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
@@ -348,7 +348,7 @@ C++, который этот массив содержит, — может.
 и освобождает их при создании, копировании и уничтожении структуры. Меню ввода описывает свои пункты
 локальной таблицей:
 
-[`native/macos/src/KRController.mm:450-469`](../../native/macos/src/KRController.mm#L450-L469)
+[`native/macos/src/KRController.mm:478-497`](../../native/macos/src/KRController.mm#L478-L497)
 
 ```obj-c++
   struct Choice {

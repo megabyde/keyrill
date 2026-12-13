@@ -51,6 +51,9 @@ jobs:
       - name: Native sanitizers
         if: runner.os == 'macOS'
         run: ./tools/verify sanitize
+      - name: Browser fixture
+        if: runner.os == 'Linux'
+        run: ./tools/verify browser-fixture
       - name: Markdown
         if: runner.os == 'Linux'
         run: |
