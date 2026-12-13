@@ -33,7 +33,7 @@ windows-core = "=0.62.2"
 keyrill-windows-build = { path = "../build-support", version = "=0.1.0" }
 
 [dev-dependencies]
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [lints]
 workspace = true
