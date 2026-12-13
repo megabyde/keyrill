@@ -1,0 +1,163 @@
+// The VM test driver runs this only in a disposable macOS guest.
+#import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
+#import <Cocoa/Cocoa.h>
+#include <cstdio>
+#include <cstring>
+#include <sys/sysctl.h>
+
+static id attr(id element, CFStringRef key) {
+  CFTypeRef result = nullptr;
+  if (AXUIElementCopyAttributeValue((__bridge AXUIElementRef)element, key, &result) !=
+      kAXErrorSuccess)
+    return nil;
+  return CFBridgingRelease(result);
+}
+
+// Only the Keyboard sheet for this test helper in the disposable guest. Never request
+// Accessibility access or interact with another alert.
+static bool confirmSource() {
+  NSRunningApplication *a =
+      [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.systempreferences"]
+          .firstObject;
+  if (!a)
+    return false;
+  id ax = CFBridgingRelease(AXUIElementCreateApplication(a.processIdentifier));
+  for (id w in attr(ax, kAXWindowsAttribute)) {
+    if (![attr(w, kAXTitleAttribute) isEqual:@"Keyboard"])
+      continue;
+    for (id sheet in attr(w, kAXChildrenAttribute)) {
+      if (![attr(sheet, kAXRoleAttribute) isEqual:@"AXSheet"])
+        continue;
+      BOOL matches = NO;
+      id button = nil;
+      for (id item in attr(sheet, kAXChildrenAttribute)) {
+        if ([attr(item, kAXRoleAttribute) isEqual:@"AXStaticText"] &&
+            [attr(item, kAXValueAttribute)
+                isEqual:@"Allow “focus_guest” to enable “Keyrill Alpha”?"])
+          matches = YES;
+        if ([attr(item, kAXRoleAttribute) isEqual:@"AXButton"] &&
+            [attr(item, kAXIdentifierAttribute) isEqual:@"action-button-1"] &&
+            [attr(item, kAXDescriptionAttribute) isEqual:@"Allow"])
+          button = item;
+      }
+      if (matches && button) {
+        // The caller verifies the enabled parent independently through TIS.
+        AXUIElementPerformAction((__bridge AXUIElementRef)button, kAXPressAction);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+static NSString *const parent = @KR_BUNDLE_IDENTIFIER;
+
+static NSString *identifier(TISInputSourceRef source) {
+  return source ? (__bridge NSString *)TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
+                : nil;
+}
+
+static int change(NSString *name, bool enable) {
+  NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceID : name};
+  CFArrayRef sources = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, true);
+  int status = 3;
+  if (sources && CFArrayGetCount(sources) == 1) {
+    auto source = (TISInputSourceRef)CFArrayGetValueAtIndex(sources, 0);
+    auto bundle = (CFStringRef)TISGetInputSourceProperty(source, kTISPropertyBundleID);
+    auto kind = (CFStringRef)TISGetInputSourceProperty(source, kTISPropertyInputSourceType);
+    auto expected =
+        [name isEqual:parent] ? kTISTypeKeyboardInputMethodModeEnabled : kTISTypeKeyboardInputMode;
+    if (bundle && CFEqual(bundle, (__bridge CFStringRef)parent) && kind &&
+        CFEqual(kind, expected)) {
+      status = enable ? 0 : TISSelectInputSource(source);
+      if (enable &&
+          TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled) != kCFBooleanTrue)
+        status = TISEnableInputSource(source);
+    }
+  }
+  if (sources)
+    CFRelease(sources);
+  if (status)
+    std::fprintf(stderr, "%s %s failed (%d)\n", enable ? "enable" : "select", name.UTF8String,
+                 status);
+  return status;
+}
+
+int main(int argc, const char **argv) {
+  @autoreleasepool {
+    char model[128] = {};
+    size_t length = sizeof(model);
+    if (argc != 2 || sysctlbyname("hw.model", model, &length, nullptr, 0) ||
+        std::strncmp(model, "VirtualMac", 10) != 0 || IsSecureEventInputEnabled() ||
+        ![NSFileManager.defaultManager
+            fileExistsAtPath:@"/Volumes/My Shared Files/fixture/guest-id"]) {
+      std::fprintf(stderr, "requires an unlocked disposable Apple Silicon guest\n");
+      return 2;
+    }
+    NSString *operation = @(argv[1]);
+    NSString *en = [parent stringByAppendingString:@".English"];
+    NSString *ru = [parent stringByAppendingString:@".Russian"];
+    NSURL *app =
+        [NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:
+                                                      @"Library/Input Methods/KeyrillAlpha.app"]];
+    if (![[NSBundle bundleWithURL:app].bundleIdentifier isEqual:parent])
+      return 3;
+    if ([operation isEqual:@"enabled"] || [operation isEqual:@"confirm"]) {
+      NSDictionary *filter = @{(__bridge NSString *)kTISPropertyInputSourceID : parent};
+      CFArrayRef list = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, false);
+      bool enabled = list && CFArrayGetCount(list) == 1;
+      if (list)
+        CFRelease(list);
+      if (enabled)
+        return 0;
+      if (!AXIsProcessTrusted())
+        return 2;
+      if ([operation isEqual:@"confirm"] && confirmSource())
+        return 5;
+      return 4;
+    }
+    if ([operation isEqual:@"register"]) {
+      OSStatus status = TISRegisterInputSource((__bridge CFURLRef)app);
+      if (status)
+        std::fprintf(stderr, "TISRegisterInputSource failed (%d)\n", status);
+      return status != noErr;
+    }
+    if ([operation isEqual:@"enable"])
+      return change(parent, true) != 0;
+    if ([operation isEqual:@"modes"])
+      return change(en, true) || change(ru, true);
+    if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
+      return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
+    if (![operation isEqual:@"status"])
+      return 2;
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    NSArray<NSRunningApplication *> *servers =
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:parent];
+    NSRunningApplication *server = servers.firstObject;
+    if (servers.count > 1 || (server && ![server.bundleURL.URLByResolvingSymlinksInPath.path
+                                            isEqual:app.URLByResolvingSymlinksInPath.path])) {
+      std::fprintf(stderr, "wrong server identity\n");
+      return 4;
+    }
+    TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
+    if (!current)
+      return 3;
+    NSString *source = identifier(current);
+    if (TISGetInputSourceProperty(current, kTISPropertyInputSourceIsSelected) != kCFBooleanTrue)
+      source = nil;
+    const char *mode = [source isEqual:en] ? "EN" : [source isEqual:ru] ? "RU" : "other";
+    const char *host = "other";
+    if ([front.bundleIdentifier isEqual:@"com.apple.Safari"])
+      host = "browser";
+    if ([front.bundleIdentifier isEqual:@"com.apple.TextEdit"] && AXIsProcessTrusted()) {
+      id editor = CFBridgingRelease(AXUIElementCreateApplication(front.processIdentifier));
+      id field = attr(editor, kAXFocusedUIElementAttribute);
+      if (field && [attr(field, kAXRoleAttribute) isEqual:@"AXTextArea"])
+        host = "editor";
+    }
+    std::printf("%s %s %d\n", host, mode, server.processIdentifier);
+    CFRelease(current);
+    return 0;
+  }
+}

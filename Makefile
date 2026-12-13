@@ -10,7 +10,7 @@ INPUT_METHODS := $(HOME)/Library/Input Methods
 NATIVE_SOURCES = $(wildcard native/macos/src/*.h native/macos/src/*.mm native/macos/tests/*.mm \
 	native/macos/tools/*.mm)
 C_SOURCES := include/keyrill.h crates/keyrill-ffi/tests/abi_smoke.c
-VERIFY_MODES := sanitize browser-fixture markdown site audit coverage evaluate fuzz miri
+VERIFY_MODES := sanitize macos-focus browser-fixture markdown site audit coverage evaluate fuzz miri
 
 .DEFAULT_GOAL := help
 
@@ -28,6 +28,9 @@ check: ## Run the default verification (Rust, C ABI smoke test, native tests on 
 # ./tools/verify mode of the same name
 .PHONY: sanitize
 sanitize: ## Run the native tests under ASan/UBSan
+
+.PHONY: macos-focus
+macos-focus: ## Test TextEdit and Safari source changes in a disposable Tart VM
 
 .PHONY: browser-fixture
 browser-fixture: ## Run the browser fixture checks (Node 18+)

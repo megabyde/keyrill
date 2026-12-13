@@ -40,6 +40,7 @@ diagnostic, and registration-free DLL tests with scenario-coverage checks. See
 | `sanitize` | macOS | Native tests under ASan/UBSan; the Rust library is not instrumented |
 | `sanitize` | Windows x64, MSVC ASan runtime, pinned Rust | Experimental Rust AddressSanitizer with child-local `RUSTC_BOOTSTRAP` and a required detected memory-error canary. Prebuilt std and Windows code remain uninstrumented |
 | `browser-fixture` | Node 18+ | Deterministic JavaScript checks of the browser fixture |
+| `macos-focus` | Apple Silicon, [Tart](https://tart.run/quick-start/) 2.43.0 | [Switch between TextEdit and Safari in a disposable macOS VM](testing.md#macos-focus-test) |
 | `markdown` | uv | mdformat and pymarkdown over the docs, at pinned versions, and the Russian translations against their sources; `markdown fix` reformats |
 | `site` | mdbook 0.5.4, mdbook-mermaid 0.17.1 | Builds the site that `pages.yml` publishes into `target/site/book`; stops on a broken link |
 | `audit` | cargo-deny 0.20.2 | Advisories, sources, licenses and bans for the app and fuzz graphs |

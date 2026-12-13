@@ -1,10 +1,10 @@
 #!/bin/sh
 # Builds the macOS input method shim with Command Line Tools clang only (no Xcode, no XCTest)
 #
-#   build.sh check     format check, plist lint, icon check, static analysis, app executable,
-#                      diagnostic tools and controlled tests (release lib)
+#   build.sh check     format, plist, icons, analysis, app, tools and tests (release lib)
 #   build.sh sanitize  icon check and controlled tests under ASan/UBSan (debug lib)
 #   build.sh bundle    assemble KeyrillAlpha.app in the output directory; never installs it
+#   build.sh focus-guest   build the VM-only input source probe
 #   build.sh status    read current and Keyrill input-source identity/flags; never selects
 #   build.sh source-plan  inspect the exact Keyrill parent; no settings changes
 #
@@ -95,6 +95,7 @@ check)
     -o "$out/source_status"
   compile -O2 "$here/tools/source_enable.mm" -framework Foundation -framework Carbon \
     -o "$out/source_enable"
+  compile -fsyntax-only "$here/tests/focus_guest.mm"
   tests -O1
   ;;
 sanitize)
@@ -122,6 +123,11 @@ bundle)
   "$out/input_icons" --check "$contents/Resources" "$contents/Info.plist"
   echo "$out/KeyrillAlpha.app"
   ;;
+focus-guest)
+  mkdir -p "$out"
+  compile "$here/tests/focus_guest.mm" -framework Cocoa -framework Carbon \
+    -framework ApplicationServices -o "$out/focus_guest"
+  ;;
 status)
   mkdir -p "$out"
   compile -O2 "$here/tools/source_status.mm" -framework Foundation -framework Carbon \
@@ -135,7 +141,7 @@ source-plan)
   "$out/source_enable" --plan
   ;;
 *)
-  echo "usage: build.sh check|sanitize|bundle|status|source-plan" >&2
+  echo "usage: build.sh check|sanitize|bundle|focus-guest|status|source-plan" >&2
   exit 2
   ;;
 esac
