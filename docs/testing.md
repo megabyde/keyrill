@@ -125,8 +125,8 @@ measured end to end yet.
 
 CI runs on each change: the default check on macOS, Windows and Linux, the sanitizers, audit,
 coverage, Miri, fuzzing and evaluation on macOS, and the Markdown check and the site build on Linux.
-The browser fixture's self-check runs only locally (`./tools/verify browser-fixture`). The run page
-has the results and the line-level coverage report, so this page doesn't repeat numbers that go
+The Linux job also runs the browser fixture's self-check (`./tools/verify browser-fixture`). The run
+page has the results and the line-level coverage report, so this page doesn't repeat numbers that go
 stale.
 
 Physical results, for the build that produced them: on the v0.1.0 source the maintainer typed by
