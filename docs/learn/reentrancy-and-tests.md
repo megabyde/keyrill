@@ -400,7 +400,7 @@ working stand-in written by hand, rather than a mock that only records calls, su
 The hook is a block property, called at the entry of every client method and once more after each
 write has taken effect:
 
-[`native/macos/tests/session_tests.mm:138-157`](../../native/macos/tests/session_tests.mm#L138-L157)
+[`native/macos/tests/session_tests.mm:140-159`](../../native/macos/tests/session_tests.mm#L140-L159)
 
 ```obj-c++
 - (void)setMarkedText:(id)string
@@ -429,7 +429,7 @@ This is [fault injection](https://en.wikipedia.org/wiki/Fault_injection) at ever
 protocol: the hook is the injection point, and the test chooses the step and the fault. Here is a
 whole test that reenters the session from inside its own write:
 
-[`native/macos/tests/session_tests.mm:1786-1810`](../../native/macos/tests/session_tests.mm#L1786-L1810)
+[`native/macos/tests/session_tests.mm:1788-1812`](../../native/macos/tests/session_tests.mm#L1788-L1812)
 
 ```obj-c++
 // IMK asks for a commit from inside the first mark write, after its effect. The nested finish

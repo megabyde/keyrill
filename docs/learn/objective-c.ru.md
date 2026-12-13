@@ -1,4 +1,4 @@
-<!-- translation of docs/learn/objective-c.md at 768f2c9ba7811cc30bb939403ccda69ed20525ae -->
+<!-- translation of docs/learn/objective-c.md at 2be6c3a7de8a07f6fd581281f895dcd6b88c4cd7 -->
 
 # Objective-C
 
@@ -230,13 +230,13 @@ ARC (он описан ниже, в разделе «Память: ARC») осв
 пользуется свойство; контроллер делает это, чтобы передавать новый блок Secure Input принадлежащим
 ему сеансам:
 
-[`native/macos/src/KRController.mm:175`](../../native/macos/src/KRController.mm#L175)
+[`native/macos/src/KRController.mm:177`](../../native/macos/src/KRController.mm#L177)
 
 ```obj-c++
 @synthesize secureInputEnabled = _secureInputEnabled;
 ```
 
-[`native/macos/src/KRController.mm:204-208`](../../native/macos/src/KRController.mm#L204-L208)
+[`native/macos/src/KRController.mm:206-210`](../../native/macos/src/KRController.mm#L206-L210)
 
 ```obj-c++
 - (void)setSecureInputEnabled:(BOOL (^)(void))block {
@@ -398,7 +398,7 @@ typedef NS_ENUM(uint8_t, KRInputStatus) {
 [синтаксис литералов](https://clang.llvm.org/docs/ObjectiveCLiterals.html) позволяет записывать их
 кратко. Настройка для отдельного приложения обновляется так:
 
-[`native/macos/src/KRController.mm:520-525`](../../native/macos/src/KRController.mm#L520-L525)
+[`native/macos/src/KRController.mm:548-553`](../../native/macos/src/KRController.mm#L548-L553)
 
 ```obj-c++
   NSMutableDictionary *tiers = [runtime.tierOverrides mutableCopy];
@@ -510,7 +510,7 @@ InputMethodKit отпускает последнюю ссылку на данн�
 проявляется при работе, отложенной на будущее, и адаптер решает эту задачу по схеме *«слабая
 ссылка — сильная ссылка»*:
 
-[`native/macos/src/KRController.mm:311-317`](../../native/macos/src/KRController.mm#L311-L317)
+[`native/macos/src/KRController.mm:317-323`](../../native/macos/src/KRController.mm#L317-L323)
 
 ```obj-c++
   // Permissions granted after launch take effect here; tap creation can't run in a callback
@@ -673,7 +673,7 @@ Objective-C++ различно; почему это важно для данно
 пункт меню хранит селектор и при выборе посылает это сообщение своей цели. Каждый пункт «Correction
 in This App» в меню ввода указывает на метод из одной строки:
 
-[`native/macos/src/KRController.mm:540-543`](../../native/macos/src/KRController.mm#L540-L543)
+[`native/macos/src/KRController.mm:568-571`](../../native/macos/src/KRController.mm#L568-L571)
 
 ```obj-c++
 - (void)useDefaultTier:(id)sender {

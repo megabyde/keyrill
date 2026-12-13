@@ -152,6 +152,8 @@ static NSString *keyboardForMode(uint32_t mode) {
   KRSession *_session;
   KRRuntime *_configuredRuntime;
   uint32_t _mode;
+  BOOL _modeConfirmed;
+  uint64_t _modeGeneration;
   BOOL _reconfiguring;
   KRCompatibilitySession *_compatibility;
   NSString *_compatibilityBundle;
@@ -251,6 +253,10 @@ static NSString *keyboardForMode(uint32_t mode) {
 }
 
 - (void)overrideKeyboardIn:(id)sender {
+  // IMK can activate another controller during routing or before this one's mode echo.
+  // The initial English fallback for key handling says nothing about the selected layout.
+  if (activeController != self || !_modeConfirmed)
+    return;
   @try {
     [sender overrideKeyboardWithKeyboardNamed:keyboardForMode(_mode)];
   } @catch (NSException *) {
@@ -398,6 +404,15 @@ static NSString *keyboardForMode(uint32_t mode) {
   [_compatibility invalidate];
 }
 
+- (id)valueForTag:(long)tag client:(id)sender {
+  if (!NSThread.isMainThread)
+    return nil;
+  CallbackScope scope;
+  if (tag != kTextServiceInputModePropertyTag)
+    return [super valueForTag:tag client:sender];
+  return _modeConfirmed ? [KeyrillAlphaController inputModeForMode:_mode] : nil;
+}
+
 - (void)setValue:(id)value forTag:(long)tag client:(id)sender {
   if (!NSThread.isMainThread)
     return;
@@ -407,27 +422,40 @@ static NSString *keyboardForMode(uint32_t mode) {
     [super setValue:value forTag:tag client:sender];
     return;
   }
-  uint32_t mode = [value hasSuffix:@".Russian"] ? KR_RU : KR_EN;
+  uint32_t mode = 0;
+  if ([value isEqualToString:[KeyrillAlphaController inputModeForMode:KR_RU]])
+    mode = KR_RU;
+  else if ([value isEqualToString:[KeyrillAlphaController inputModeForMode:KR_EN]])
+    mode = KR_EN;
   uint64_t context = [KRCompatibilitySession inputContextGeneration];
   uint64_t source = [KRCompatibilitySession inputSourceGeneration];
   // Only the echo of Keyrill's own request, with nothing but source changes since, keeps state
-  BOOL automatic = _requestedAutomaticMode == mode && activeController == self &&
+  BOOL automatic = mode && _requestedAutomaticMode == mode && activeController == self &&
                    context >= _requestedContextGeneration && source >= _requestedSourceGeneration &&
                    context - _requestedContextGeneration == source - _requestedSourceGeneration;
   _requestedAutomaticMode = 0;
   ++_selectionGeneration;
+  uint64_t generation = ++_modeGeneration;
   _layoutSwitchStatus = nil;
   // A kept mark stays owned with its reversal; its own mode still plans it, so the next key
   // reverses it or finishes it before typing in the new mode
   if (!automatic || !_session.boundaryRetained) {
     [_session finishInClient:sender];
+    // A commit can deliver a newer mode before the client returns. Ordinary keys and
+    // commit requests also advance _selectionGeneration, but don't supersede a mode.
+    if (generation != _modeGeneration)
+      return;
     [_session invalidate];
   }
   if (automatic)
     [_compatibility keepAcrossAutomaticSwitchToMode:mode];
   else
     [_compatibility invalidate];
+  // An unrecognized mode still interrupts input, but cannot select a Keyrill layout.
+  if (!mode)
+    return;
   _mode = mode;
+  _modeConfirmed = YES;
   _session.mode = _mode;
   _compatibility.mode = _mode;
   [self overrideKeyboardIn:sender];

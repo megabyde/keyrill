@@ -36,6 +36,12 @@ terminal that forwards consumed keys. One test, `compatibility_known_interleavin
 schedule where a typed character is deleted and the word corrupted; it documents the backend's limit
 and is not integrity evidence.
 
+On macOS, `./tools/verify` and `./tools/verify sanitize` move focus between two text views in a
+hidden AppKit window and back. The second view serves as either a document or a field editor. Each
+case runs in EN and RU, with and without marked text. The tests check the layout requests, mode
+readback, both documents and the caret after typing resumes. AppKit moves focus. The test supplies
+the IMK callbacks, so it can't tell which input source macOS selects when switching applications.
+
 ## Regression schedules
 
 [`regressions.json`](regressions.json) lists sixteen schedules (R01–R16) any adapter has to answer.
