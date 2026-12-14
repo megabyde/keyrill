@@ -11,7 +11,7 @@ license.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-keyrill-core = { path = "../keyrill-core", version = "=0.2.1" }
+keyrill-core = { path = "../keyrill-core", version = "=0.2.2" }
 
 # File-open flags for dictionary reads, and fcntl in tests
 [target.'cfg(unix)'.dependencies]
