@@ -1,4 +1,4 @@
-<!-- translation of docs/learn/objective-c.md at 2be6c3a7de8a07f6fd581281f895dcd6b88c4cd7 -->
+<!-- translation of docs/learn/objective-c.md at 98dc89307d5e7b861310e118eea940e423596a62 -->
 
 # Objective-C
 
@@ -398,7 +398,7 @@ typedef NS_ENUM(uint8_t, KRInputStatus) {
 [синтаксис литералов](https://clang.llvm.org/docs/ObjectiveCLiterals.html) позволяет записывать их
 кратко. Настройка для отдельного приложения обновляется так:
 
-[`native/macos/src/KRController.mm:548-553`](../../native/macos/src/KRController.mm#L548-L553)
+[`native/macos/src/KRController.mm:556-561`](../../native/macos/src/KRController.mm#L556-L561)
 
 ```obj-c++
   NSMutableDictionary *tiers = [runtime.tierOverrides mutableCopy];
@@ -673,7 +673,7 @@ Objective-C++ различно; почему это важно для данно
 пункт меню хранит селектор и при выборе посылает это сообщение своей цели. Каждый пункт «Correction
 in This App» в меню ввода указывает на метод из одной строки:
 
-[`native/macos/src/KRController.mm:568-571`](../../native/macos/src/KRController.mm#L568-L571)
+[`native/macos/src/KRController.mm:576-579`](../../native/macos/src/KRController.mm#L576-L579)
 
 ```obj-c++
 - (void)useDefaultTier:(id)sender {

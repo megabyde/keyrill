@@ -160,11 +160,12 @@ struct CallbackScope {
 };
 ```
 
-[`native/macos/src/KRController.mm:642-646`](../../native/macos/src/KRController.mm#L642-L646)
+[`native/macos/src/KRController.mm:650-655`](../../native/macos/src/KRController.mm#L650-L655)
 
 ```obj-c++
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
-  if (!NSThread.isMainThread || !_session)
+  if (!NSThread.isMainThread || !_session || activeController != self || !sender ||
+      sender != _routedClient)
     return NO;
   CallbackScope scope;
   __attribute__((objc_precise_lifetime)) KeyrillAlphaController *retained = self;
@@ -328,7 +329,7 @@ The reverse also works. A C++ struct may hold pointers to Objective-C objects, a
 releases them as the struct is created, copied and destroyed. The input menu describes its items as
 a local table:
 
-[`native/macos/src/KRController.mm:478-497`](../../native/macos/src/KRController.mm#L478-L497)
+[`native/macos/src/KRController.mm:486-505`](../../native/macos/src/KRController.mm#L486-L505)
 
 ```obj-c++
   struct Choice {

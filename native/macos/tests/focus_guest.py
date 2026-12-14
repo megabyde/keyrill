@@ -162,17 +162,33 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         failures = 0
-        for mode in ("RU", "EN", "RU", "EN"):
-            print("select", mode, flush=True)
-            output(probe, mode)
-            initial = stable("editor", mode)
-            output("open", "-b", "com.apple.Safari")
-            away = stable("browser")
-            output("open", "-b", "com.apple.TextEdit", doc)
-            back = stable("editor")
-            passed = initial == away == back == (mode, started[1])
-            failures += not passed
-            print(mode, initial, away, back, "passed" if passed else "failed", flush=True)
+        for field in ("browser", "address"):
+            for mode, expected in (("RU", "RU"), ("EN", "EN"), ("RU", "EN"), ("EN", "RU")):
+                output(probe, mode)
+                initial = stable("editor", mode)
+                output("open", "-b", "com.apple.Safari")
+                if field == "address":
+                    # Safari may restore focus to either the page or the address bar.
+                    deadline = time.monotonic() + 12
+                    while output(probe, "status").split()[0] not in ("browser", "address"):
+                        if time.monotonic() >= deadline:
+                            raise RuntimeError("Safari did not become active")
+                        time.sleep(0.1)
+                    output(probe, "address")
+                away = stable(field)
+                selected = away
+                if expected != mode:
+                    output(probe, expected)
+                    selected = stable(field, expected)
+                output("open", "-b", "com.apple.TextEdit", doc)
+                back = stable("editor")
+                passed = initial == away == (mode, started[1]) and selected == back == (
+                    expected,
+                    started[1],
+                )
+                failures += not passed
+                result = "passed" if passed else "failed"
+                print(field, mode, expected, initial, away, selected, back, result, flush=True)
         return int(failures != 0)
 
 

@@ -593,4 +593,11 @@ NSString *string(const uint16_t *units, uint32_t length) {
   }
 }
 
+- (void)interruptPendingEvent {
+  if (NSThread.isMainThread && _busy) {
+    _inputStatus = KRInputInterrupted;
+    [self invalidate];
+  }
+}
+
 @end

@@ -328,6 +328,14 @@ static NSString *keyboardForMode(uint32_t mode) {
     return;
   CallbackScope scope;
   __attribute__((objc_precise_lifetime)) KeyrillAlphaController *retained = self;
+  // IMK can switch controllers inside a client call before deactivating the old one.
+  KeyrillAlphaController *previous = activeController;
+  if (previous && previous != self) {
+    ++previous->_selectionGeneration;
+    previous->_requestedAutomaticMode = 0;
+    [previous->_session interruptPendingEvent];
+    [previous->_compatibility invalidate];
+  }
   activeController = self;
   ++_selectionGeneration;
   // Reentered from the finish below: drop authority and leave the rest to the outer activation
@@ -640,7 +648,8 @@ static NSString *keyboardForMode(uint32_t mode) {
 }
 
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
-  if (!NSThread.isMainThread || !_session)
+  if (!NSThread.isMainThread || !_session || activeController != self || !sender ||
+      sender != _routedClient)
     return NO;
   CallbackScope scope;
   __attribute__((objc_precise_lifetime)) KeyrillAlphaController *retained = self;

@@ -56,11 +56,15 @@ that the parent input source is enabled. This uses the guest image's existing Ac
 It leaves the host's input sources and permissions alone.
 
 The test launches the server in the background because a fresh installation can take another login
-to start automatically. It selects Keyrill EN in Safari, opens a blank TextEdit document, selects
-RU, switches to Safari and returns to TextEdit. It repeats the trip in EN, then runs both cases
-again. It checks the focused control, selected source and Keyrill process at each stop. The page
-reports focus and blur over loopback. The test covers a textarea, leaves the address bar alone and
-sends no keystrokes.
+to start automatically. It selects Keyrill EN in Safari and opens a blank TextEdit document. From
+there it switches to Safari and back eight times. It checks both the page's text area and Safari's
+address bar, starting in EN and RU. In each case it makes one trip without changing the mode and one
+switching to the other mode in Safari. TextEdit should keep the mode last selected in Safari.
+
+At each stop the test checks which control has focus, which source is selected and whether the same
+Keyrill process is running. The page reports focus and blur over loopback. The guest uses
+Accessibility to focus the address bar by its toolbar identifier and verifies that Safari reports
+that field as focused. The test sends no keystrokes and never reads the address.
 
 ## Regression schedules
 

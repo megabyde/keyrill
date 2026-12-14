@@ -2999,6 +2999,116 @@ void testControllerKeyboardOverrideAfterFocusChange() {
   }
 }
 
+// IMK can deliver the new activation inside a client query, with no deactivation yet.
+void testControllerOverlappingInput() {
+  currentTest = "controller_overlapping_input";
+  for (NSString *point in @[ @"bundleIdentifier", @"selectedRange", @"setMarkedText+after" ]) {
+    ControllerHarness h(@{});
+    KeyrillAlphaController *next = [[KeyrillAlphaController alloc] initWithServer:nil
+                                                                         delegate:nil
+                                                                           client:nil];
+    next.secureInputEnabled = h.controller.secureInputEnabled;
+    FakeClient *first = fixtureClient();
+    FakeClient *second = fixtureClient();
+    first.bundle = @"com.apple.TextEdit";
+    second.bundle = @"com.apple.Safari";
+    // Exercise routing deferred until the first key as well as queries within the session.
+    h.secure = [point isEqualToString:@"bundleIdentifier"];
+    [h.controller activateServer:first];
+    h.secure = NO;
+    __block NSUInteger callsAtSwitch = 0;
+    __weak FakeClient *weakFirst = first;
+    first.hook = ^(NSString *call) {
+      if (!callsAtSwitch && [call isEqualToString:point]) {
+        callsAtSwitch = weakFirst.calls;
+        [next activateServer:second];
+      }
+    };
+    BOOL attempted = [point isEqualToString:@"setMarkedText+after"];
+    CHECK(h.type(first, @"g") == attempted);
+    first.hook = nil;
+    CHECK(callsAtSwitch && first.calls == callsAtSwitch);
+    CHECK(KeyrillAlphaController.activeController == next);
+    [h.controller deactivateServer:first];
+    CHECK(first.writes == (attempted ? 1u : 0u));
+    NSString *text = attempted ? @"g" : @"";
+    CHECK(documentIs(first, withAffixes(text), after(text),
+                     attempted ? NSMakeRange(kPrefix.length, 1) : kNoMark));
+    CHECK(second.writes == 0);
+    CHECK([next handleEvent:keyDown(@"h", kVK_ANSI_H) client:second]);
+    [next deactivateServer:second];
+    CHECK(documentIs(second, withAffixes(@"h"), after(@"h"), kNoMark));
+  }
+
+  // A verified mark still belongs to the old client for its delayed focus-loss commit.
+  ControllerHarness h(@{});
+  FakeClient *first = fixtureClient();
+  FakeClient *second = fixtureClient();
+  first.bundle = second.bundle = @"com.apple.TextEdit";
+  [h.controller activateServer:first];
+  CHECK(h.type(first, @"g"));
+  KeyrillAlphaController *next = [[KeyrillAlphaController alloc] initWithServer:nil
+                                                                       delegate:nil
+                                                                         client:nil];
+  next.secureInputEnabled = h.controller.secureInputEnabled;
+  [next activateServer:second];
+  NSUInteger calls = first.calls;
+  EventSpy *late = [[EventSpy alloc] initWithEvent:keyDown(@"h", kVK_ANSI_H)];
+  CHECK(![h.controller handleEvent:(NSEvent *)late client:first]);
+  CHECK(late.characterReads == 0 && first.calls == calls);
+  [h.controller deactivateServer:first];
+  CHECK(first.writes == 2 && second.writes == 0);
+  CHECK(documentIs(first, withAffixes(@"g"), after(@"g"), kNoMark));
+  CHECK(KeyrillAlphaController.activeController == next);
+
+  // Even on the active controller, a key for a different client must not displace its mark.
+  CHECK([next handleEvent:keyDown(@"h", kVK_ANSI_H) client:second]);
+  NSUInteger currentCalls = second.calls;
+  calls = first.calls;
+  CHECK(![next handleEvent:(NSEvent *)late client:first]);
+  CHECK(late.characterReads == 0 && first.calls == calls && second.calls == currentCalls);
+  CHECK([next handleEvent:keyDown(@"i", kVK_ANSI_I) client:second]);
+  [next deactivateServer:second];
+  CHECK(documentIs(second, withAffixes(@"hi"), after(@"hi"), kNoMark));
+  CHECK(first.writes == 2);
+}
+
+// Two fields in the same process can have identical foreground and guard snapshots.
+void testControllerOverlappingCompatibility() {
+  currentTest = "controller_overlapping_compatibility";
+  ControllerHarness h(@{});
+  KeyrillAlphaController *next = [[KeyrillAlphaController alloc] initWithServer:nil
+                                                                       delegate:nil
+                                                                         client:nil];
+  next.secureInputEnabled = h.controller.secureInputEnabled;
+  next.startGuard = h.controller.startGuard;
+  FakeClient *first = fixtureClient();
+  FakeClient *second = fixtureClient();
+  first.bundle = second.bundle = @"com.apple.Terminal";
+  __block BOOL interrupted = NO;
+  h.controller.configureCompatibility = ^(KRCompatibilitySession *session) {
+    session.targetSnapshot = ^KRCompatibilityTarget(NSString *, id<IMKTextInput>) {
+      return {4242, 1, YES, 0};
+    };
+    session.observedKeyCount = ^uint64_t {
+      return 0;
+    };
+    session.dispatchRewrite =
+        ^KRCompatibilityDispatch(pid_t, const kr_compatibility_plan *, BOOL (^current)(void)) {
+          CHECK(current());
+          [next activateServer:second];
+          interrupted = !current();
+          return KRCompatibilityNotStarted;
+        };
+  };
+  [h.controller activateServer:first];
+  CHECK(!h.type(first, @"ghbdtn"));
+  CHECK([h.controller handleEvent:command(kVK_ANSI_K) client:first]);
+  CHECK(interrupted && KeyrillAlphaController.activeController == next);
+  CHECK(first.writes == 0 && second.writes == 0);
+  [next deactivateServer:second];
+}
+
 // Drive AppKit's first responder through an editor, a second document or a field editor, and
 // back. IMK lifecycle calls are scripted, including a late deactivation on the return leg.
 void testControllerFocusRoundTrip(BOOL withMark) {
@@ -3288,6 +3398,8 @@ int main() {
     testControllerTierRouting();
     testControllerTierOverride();
     testControllerKeyboardOverrideAfterFocusChange();
+    testControllerOverlappingInput();
+    testControllerOverlappingCompatibility();
     testControllerFocusRoundTrip(NO);
     testControllerFocusRoundTrip(YES);
     testControllerReentrantModeChange();
