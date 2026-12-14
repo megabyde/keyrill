@@ -51,6 +51,28 @@ jobs:
       - name: Native sanitizers
         if: runner.os == 'macOS'
         run: ./tools/verify sanitize
+      - name: Install and update the macOS app in a temporary directory
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          trial=$(mktemp -d target/install.XXXXXX)
+          trap 'rm -rf "$trial"' EXIT
+          build="$trial/test.noindex/Build Products"
+          methods="$PWD/$trial/test.noindex/Input Methods"
+          app="$methods/KeyrillAlpha.app"
+          core=$(cargo pkgid --locked -p keyrill-core)
+          for pass in install update; do
+            if [ "$pass" = update ]; then
+              chmod a-x "$app/Contents/MacOS/KeyrillAlpha"
+              touch "$app/Contents/Resources/obsolete"
+            fi
+            make install SIGN_IDENTITY=- BUNDLE_DIR="$build" INPUT_METHODS="$methods"
+            test -x "$app/Contents/MacOS/KeyrillAlpha"
+            codesign --verify --strict "$app"
+            diff -qr "$build/KeyrillAlpha.app" "$app"
+            version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+            test "$version" = "${core##*#}"
+          done
       - name: Browser fixture
         if: runner.os == 'Linux'
         run: ./tools/verify browser-fixture
