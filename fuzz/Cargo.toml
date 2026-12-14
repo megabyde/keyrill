@@ -10,7 +10,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "=0.4.13"
-keyrill-core = { path = "../crates/keyrill-core", version = "=0.2.2" }
+keyrill-core = { path = "../crates/keyrill-core", version = "=0.2.3" }
 
 [[bin]]
 name = "model_asset"
