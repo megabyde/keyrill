@@ -235,9 +235,12 @@ and returns `nil` for the input mode. Once IMK supplies a Keyrill mode, `valueFo
 returns its full identifier. If another mode arrives while the client is committing a word, the
 newer mode wins.
 
-IMK can activate a second controller before it tells the first one about a mode change. The first
-controller remembers the mode and applies the layout on its next activation. Only the active
-controller calls `overrideKeyboardWithKeyboardNamed:`.
+IMK can activate a second controller before deactivating the first, even during a client call. The
+first controller then passes late keys without reading their characters, interrupts any pending edit
+and drops compatibility tracking. If it held a verified mark between keys, it can still commit that
+mark unchanged when IMK requests it. A late mode change updates the layout for the next activation.
+Only the active controller calls `overrideKeyboardWithKeyboardNamed:`. It handles keys only from the
+client that activated it, so a late key from another client can't interrupt the current word.
 
 ```mermaid
 sequenceDiagram

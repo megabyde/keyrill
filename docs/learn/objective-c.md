@@ -385,7 +385,7 @@ Foundation, Apple's base library, has collections that hold objects only, and th
 [literal syntax](https://clang.llvm.org/docs/ObjectiveCLiterals.html) makes them short to write. A
 per-application setting is updated like this:
 
-[`native/macos/src/KRController.mm:548-553`](../../native/macos/src/KRController.mm#L548-L553)
+[`native/macos/src/KRController.mm:556-561`](../../native/macos/src/KRController.mm#L556-L561)
 
 ```obj-c++
   NSMutableDictionary *tiers = [runtime.tierOverrides mutableCopy];
@@ -647,7 +647,7 @@ and events, use selectors for
 a menu item stores a selector and, when chosen, sends that message to its target. The input menu's
 "Correction in This App" items each name a one-line method:
 
-[`native/macos/src/KRController.mm:568-571`](../../native/macos/src/KRController.mm#L568-L571)
+[`native/macos/src/KRController.mm:576-579`](../../native/macos/src/KRController.mm#L576-L579)
 
 ```obj-c++
 - (void)useDefaultTier:(id)sender {

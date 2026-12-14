@@ -125,6 +125,8 @@ typedef NS_ENUM(uint8_t, KRInputStatus) {
 /// Finish before replacing configuration. Refuses reentrancy, permanent poison or a newly
 /// unknown finish; the caller must keep this session when it returns NO.
 - (BOOL)finishForReconfigurationInClient:(id<IMKTextInput>)client;
+/// Interrupt a pending client call, preserving an idle verified mark for deactivation.
+- (void)interruptPendingEvent;
 /// Drops local authority without any client call: bumps the generation, so in-flight work sees
 /// itself as stale, and resets Rust, which expires any plan and reversal receipt.
 - (void)invalidate;

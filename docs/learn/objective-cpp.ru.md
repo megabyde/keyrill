@@ -1,4 +1,4 @@
-<!-- translation of docs/learn/objective-cpp.md at c7a0e56a06eabc8c6a73b340fb5084f0143a581f -->
+<!-- translation of docs/learn/objective-cpp.md at 3f6a8db3313b4b2c594abd957e1d65731cfcbd8a -->
 
 # Objective-C++
 
@@ -172,11 +172,12 @@ struct CallbackScope {
 };
 ```
 
-[`native/macos/src/KRController.mm:642-646`](../../native/macos/src/KRController.mm#L642-L646)
+[`native/macos/src/KRController.mm:650-655`](../../native/macos/src/KRController.mm#L650-L655)
 
 ```obj-c++
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
-  if (!NSThread.isMainThread || !_session)
+  if (!NSThread.isMainThread || !_session || activeController != self || !sender ||
+      sender != _routedClient)
     return NO;
   CallbackScope scope;
   __attribute__((objc_precise_lifetime)) KeyrillAlphaController *retained = self;
@@ -348,7 +349,7 @@ C++, который этот массив содержит, — может.
 и освобождает их при создании, копировании и уничтожении структуры. Меню ввода описывает свои пункты
 локальной таблицей:
 
-[`native/macos/src/KRController.mm:478-497`](../../native/macos/src/KRController.mm#L478-L497)
+[`native/macos/src/KRController.mm:486-505`](../../native/macos/src/KRController.mm#L486-L505)
 
 ```obj-c++
   struct Choice {
