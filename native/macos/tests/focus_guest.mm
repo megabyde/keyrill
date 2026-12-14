@@ -84,6 +84,43 @@ static int change(NSString *name, bool enable) {
   return status;
 }
 
+// Only Safari's address field in the guest. Never read its value or send a shortcut.
+static id addressField(NSRunningApplication *front) {
+  if (![front.bundleIdentifier isEqual:@"com.apple.Safari"] || !AXIsProcessTrusted() ||
+      IsSecureEventInputEnabled())
+    return nil;
+  id ax = CFBridgingRelease(AXUIElementCreateApplication(front.processIdentifier));
+  id window = attr(ax, kAXFocusedWindowAttribute);
+  if (!window || ![attr(window, kAXSubroleAttribute) isEqual:@"AXStandardWindow"])
+    return nil;
+  id found = nil;
+  for (id toolbar in attr(window, kAXChildrenAttribute)) {
+    if (![attr(toolbar, kAXRoleAttribute) isEqual:@"AXToolbar"])
+      continue;
+    for (id group in attr(toolbar, kAXChildrenAttribute)) {
+      for (id field in attr(group, kAXChildrenAttribute)) {
+        if ([attr(field, kAXRoleAttribute) isEqual:@"AXTextField"] &&
+            [attr(field, kAXIdentifierAttribute) isEqual:@"WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD"] &&
+            ![attr(field, kAXSubroleAttribute) isEqual:@"AXSecureTextField"]) {
+          if (found)
+            return nil;
+          found = field;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+static bool isAddressFocused(NSRunningApplication *front, id field) {
+  if (!field)
+    return false;
+  id ax = CFBridgingRelease(AXUIElementCreateApplication(front.processIdentifier));
+  id focused = attr(ax, kAXFocusedUIElementAttribute);
+  return focused && CFEqual((__bridge CFTypeRef)focused, (__bridge CFTypeRef)field) &&
+         [attr(field, kAXFocusedAttribute) boolValue];
+}
+
 int main(int argc, const char **argv) {
   @autoreleasepool {
     char model[128] = {};
@@ -129,9 +166,21 @@ int main(int argc, const char **argv) {
       return change(en, true) || change(ru, true);
     if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
       return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
+    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    if ([operation isEqual:@"address"]) {
+      id field = addressField(front);
+      if (!field || IsSecureEventInputEnabled() ||
+          NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier !=
+              front.processIdentifier)
+        return 7;
+      if (isAddressFocused(front, field))
+        return 0;
+      return AXUIElementSetAttributeValue((__bridge AXUIElementRef)field, kAXFocusedAttribute,
+                                          kCFBooleanTrue) != kAXErrorSuccess;
+    }
     if (![operation isEqual:@"status"])
       return 2;
-    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+
     NSArray<NSRunningApplication *> *servers =
         [NSRunningApplication runningApplicationsWithBundleIdentifier:parent];
     NSRunningApplication *server = servers.firstObject;
@@ -149,7 +198,7 @@ int main(int argc, const char **argv) {
     const char *mode = [source isEqual:en] ? "EN" : [source isEqual:ru] ? "RU" : "other";
     const char *host = "other";
     if ([front.bundleIdentifier isEqual:@"com.apple.Safari"])
-      host = "browser";
+      host = isAddressFocused(front, addressField(front)) ? "address" : "browser";
     if ([front.bundleIdentifier isEqual:@"com.apple.TextEdit"] && AXIsProcessTrusted()) {
       id editor = CFBridgingRelease(AXUIElementCreateApplication(front.processIdentifier));
       id field = attr(editor, kAXFocusedUIElementAttribute);
