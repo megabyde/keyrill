@@ -90,6 +90,14 @@ static int install(NSURL *source, NSURL *parent) {
       fprintf(stderr, "Expected a Keyrill Alpha bundle\n");
       return 1;
     }
+    // A valid signature survives removal of the executable bits.
+    NSURL *binary = [staged URLByAppendingPathComponent:@"Contents/MacOS/KeyrillAlpha"];
+    struct stat info;
+    if (lstat(binary.fileSystemRepresentation, &info) || !S_ISREG(info.st_mode) ||
+        ![files isExecutableFileAtPath:binary.path]) {
+      fprintf(stderr, "Staged Keyrill binary is not executable\n");
+      return 1;
+    }
     if (!validSignature(staged))
       return 1;
     if (update && !stopServer(installed)) {

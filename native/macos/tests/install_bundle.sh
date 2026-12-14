@@ -8,9 +8,10 @@ methods="$trial/Input Methods"
 trap 'chmod u+w "$methods" 2>/dev/null || true; rm -rf "$trial"' EXIT
 installed="$methods/KeyrillAlpha.app"
 resources=Contents/Resources
+binary=Contents/MacOS/KeyrillAlpha
 mkdir -p "$source_app/Contents/MacOS" "$source_app/$resources"
 cp "$2" "$source_app/Contents/Info.plist"
-printf 'int main(void) { return 0; }\n' | clang -x c - -o "$source_app/Contents/MacOS/KeyrillAlpha"
+printf 'int main(void) { return 0; }\n' | clang -x c - -o "$source_app/$binary"
 echo old >"$source_app/$resources/obsolete"
 codesign --force --sign - --timestamp=none "$source_app"
 
@@ -29,6 +30,16 @@ expect_failure() {
 
 expect_failure "$trial/missing.app" "Could not stage Keyrill"
 expect_failure "$installed" "Refusing to replace"
+chmod a-x "$source_app/$binary"
+expect_failure "$source_app" "Staged Keyrill binary is not executable"
+chmod u+x "$source_app/$binary"
+mv "$source_app/$binary" "$trial/real"
+ln -s "$trial/real" "$source_app/$binary"
+expect_failure "$source_app" "Staged Keyrill binary is not executable"
+test "$(stat -f %i "$installed")" = "$original"
+test -x "$installed/$binary"
+unlink "$source_app/$binary"
+mv "$trial/real" "$source_app/$binary"
 mv "$source_app/$resources/obsolete" "$source_app/$resources/current"
 echo new >"$source_app/$resources/current"
 expect_failure "$source_app" "signature check failed"
@@ -45,6 +56,7 @@ if [ "$(id -u)" != 0 ]; then
   codesign --verify --strict "$installed"
 fi
 "$installer" "$source_app" "$methods"
+test -x "$installed/$binary"
 test ! -e "$installed/$resources/obsolete"
 test "$(cat "$installed/$resources/current")" = new
 codesign --verify --strict "$installed"
