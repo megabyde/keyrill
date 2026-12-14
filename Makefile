@@ -69,21 +69,17 @@ format: ## Format Rust, C, Objective-C++ and Markdown sources in place
 .PHONY: bundle
 bundle: ## Build KeyrillAlpha.app and sign it with SIGN_IDENTITY
 	KEYRILL_NATIVE_OUT="$(CURDIR)/$(BUNDLE_DIR)" native/macos/build.sh bundle
-	codesign --force --sign "$(SIGN_IDENTITY)" --timestamp=none $(APP)
-	codesign --verify --strict $(APP)
+	codesign --force --sign "$(SIGN_IDENTITY)" --timestamp=none "$(APP)"
+	codesign --verify --strict "$(APP)"
 
 .PHONY: status
 status: ## Show the current and Keyrill input sources without changing them
 	native/macos/build.sh status
 
-# The server is quit first: copying over the bundle of a running server can get it killed for
-# an invalid code signature
 .PHONY: install
 install: bundle ## Replace the installed bundle; select stock U.S. first
-	-pkill -x KeyrillAlpha
-	rm -rf "$(INPUT_METHODS)/KeyrillAlpha.app"
-	mkdir -p "$(INPUT_METHODS)"
-	cp -R $(APP) "$(INPUT_METHODS)/"
+	KEYRILL_NATIVE_OUT="$(CURDIR)/$(BUNDLE_DIR)" native/macos/build.sh installer
+	"$(BUNDLE_DIR)/install_bundle" "$(APP)" "$(INPUT_METHODS)"
 	@echo "Installed; select a Keyrill mode to start the new server"
 
 .PHONY: clean

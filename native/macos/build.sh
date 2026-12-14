@@ -63,7 +63,14 @@ icons() {
   "$out/input_icons" --check "$here/resources/icons" "$here/Info.plist"
 }
 
+installer() {
+  compile "$@" "$here/tools/install_bundle.mm" -framework Cocoa -framework Security \
+    -o "$out/install_bundle"
+}
+
 tests() {
+  installer "$@"
+  sh "$here/tests/install_bundle.sh" "$out/install_bundle" "$here/Info.plist"
   compile "$@" "$here/src/KRSession.mm" "$here/src/KRKeys.mm" "$here/src/KRRuntime.mm" \
     "$here/src/KRCompatibility.mm" "$here/src/KRController.mm" \
     "$here/tests/session_tests.mm" "$lib" -framework Cocoa -framework Carbon \
@@ -104,6 +111,10 @@ sanitize)
   icons -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
   tests -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
   ;;
+installer)
+  mkdir -p "$out"
+  installer -O2
+  ;;
 bundle)
   rust_lib release
   mkdir -p "$out"
@@ -141,7 +152,7 @@ source-plan)
   "$out/source_enable" --plan
   ;;
 *)
-  echo "usage: build.sh check|sanitize|bundle|focus-guest|status|source-plan" >&2
+  echo "usage: build.sh check|sanitize|bundle|installer|focus-guest|status|source-plan" >&2
   exit 2
   ;;
 esac

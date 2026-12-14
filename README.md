@@ -96,9 +96,10 @@ from `rust-toolchain.toml` on first use).
    active, and the input menu shows what is missing. Without them, those applications get plain
    typing and no correction.
 
-To update, select stock U.S. and run `make install` again, with the same `SIGN_IDENTITY`. It quits
-the running server before replacing the bundle, because copying over the bundle of a running server
-can get it killed for an invalid code signature.
+To update, select stock U.S. and run `make install` again with the same `SIGN_IDENTITY`. The
+installer copies the new bundle to a temporary directory and verifies its signature before quitting
+the installed server. It swaps the two bundles in one operation, so a failed copy or signature check
+leaves the previous bundle in place. Run only one update at a time.
 
 The new server starts when you select a Keyrill mode again. Settings are kept.
 
