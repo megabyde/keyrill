@@ -108,10 +108,12 @@ and only the English text and the license and notice files carry legal effect.
 CI (`.github/workflows/verify.yml`) runs the default check on `macos-15`, `windows-2025` and
 `ubuntu-24.04`, sanitizers on macOS, the Markdown check on Linux, and separate audit, coverage,
 Miri, fuzz and evaluation jobs. Actions are pinned by commit, the token is read-only and checkout
-doesn't persist credentials. The macOS installer tests sign a dummy app ad hoc and replace it in a
-temporary directory. No job publishes or installs Keyrill. The coverage job attaches the single-page
-HTML report (`target/llvm-cov/keyrill-coverage.html`), which opens in the browser from the run page,
-and puts the per-file table in the run summary. Dependabot proposes Cargo and Actions updates
-monthly; the Rust toolchains, the nightly date, the `cargo install` tool versions and the model
-generator's Python requirements stay manual pins, the last because updating them means regenerating
-the model.
+doesn't persist credentials. The macOS job also runs `make install` twice in a temporary directory.
+Before the second run it removes execute permission from the installed binary and adds an obsolete
+resource. Both runs check the signature, executable and version and compare the installed app with
+the build. The job never writes to the user's Input Methods folder. The coverage job attaches the
+single-page HTML report (`target/llvm-cov/keyrill-coverage.html`), which opens in the browser from
+the run page, and puts the per-file table in the run summary. Dependabot proposes Cargo and Actions
+updates monthly; the Rust toolchains, the nightly date, the `cargo install` tool versions and the
+model generator's Python requirements stay manual pins, the last because updating them means
+regenerating the model.
