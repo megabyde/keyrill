@@ -341,6 +341,84 @@ fn source_target_metadata_callbacks_revoke_before_source_mutation() {
     );
 }
 
+fn release_during_continuation(c: &Client, boundary: &'static str) {
+    let host = Rc::clone(&c.host);
+    let sink = c.manager.key_sink.borrow().clone().unwrap();
+    let context = c.context_a.clone();
+    let finish_requests_to_skip = 1;
+    host.on("RequestEditSession", finish_requests_to_skip, {
+        let host = Rc::clone(&host);
+        move || {
+            let sink = Rc::clone(&sink);
+            let context = context.clone();
+            host.on(boundary, 0, move || unsafe {
+                let mut eaten = BOOL(1);
+                assert_eq!(
+                    (sink.sink.vtable().OnKeyUp)(
+                        sink.sink.as_raw(),
+                        context.as_raw(),
+                        WPARAM(b'G' as usize),
+                        LPARAM(0xc0000001u32 as isize),
+                        &mut eaten
+                    ),
+                    S_OK
+                );
+                assert!(!eaten.as_bool());
+            });
+        }
+    });
+}
+
+#[test]
+fn source_key_release_during_readmission_cancels_before_text_access() {
+    let fixture = Fixture::new(1);
+    fixture.boundary();
+    release_during_continuation(&fixture.c, "GetSelection");
+    let host = &fixture.c.host;
+    let starts = fixture.c.a.starts.get();
+    let writes = fixture.c.a.writes.get();
+    assert!(!down(&fixture.c, b'G' as u16));
+    host.drained();
+    assert_eq!(fixture.source_calls(), (1, 1));
+    assert_eq!(fixture.c.a.starts.get(), starts);
+    assert_eq!(fixture.c.a.writes.get(), writes);
+    assert!(fixture.c.a.active.borrow().is_none());
+    oracle::document(&fixture.c, "список ", 14);
+    let trace = host.trace.borrow();
+    let last = trace
+        .iter()
+        .rposition(|step| *step == "profile.activate")
+        .unwrap();
+    assert!(!trace[last..].contains(&"GetText"));
+}
+
+#[test]
+fn source_key_release_after_submission_never_replays_the_letter() {
+    use crate::support::dll::snapshot;
+
+    for boundary in ["SetText.after", "RequestEditSession.after"] {
+        let fixture = Fixture::new(1);
+        fixture.boundary();
+        let c = &fixture.c;
+        release_during_continuation(c, boundary);
+        let before = snapshot(&c.service);
+        let writes = c.a.writes.get();
+        assert!(down(c, b'G' as u16));
+        c.host.drained();
+        assert_eq!(fixture.source_calls(), (1, 1));
+        assert_eq!(c.a.writes.get(), writes + 1);
+        let after = snapshot(&c.service);
+        let interrupted = boundary == "SetText.after";
+        let verified_finish_and_letter = 1 + u32::from(!interrupted);
+        assert_eq!(
+            after.counts[9],
+            before.counts[9] + verified_finish_and_letter
+        );
+        assert_eq!(after.counts[11], before.counts[11] + u32::from(interrupted));
+        oracle::document(c, "список п", if interrupted { 14 } else { 15 });
+    }
+}
+
 #[test]
 fn source_both_directions_defer_until_verified_finish_and_retranslate_same_key() {
     for mode in [1, 2] {
