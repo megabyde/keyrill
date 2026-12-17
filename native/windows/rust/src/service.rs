@@ -142,6 +142,12 @@ pub(crate) struct Authority {
     pub(crate) host_identity: HostIdentity,
 }
 
+pub(crate) enum SourceEdit {
+    Ordinary,
+    FinishForSwitch,
+    Continue(Rc<Cell<bool>>),
+}
+
 #[derive(Default)]
 pub(crate) struct Execution {
     pub(crate) eaten: bool,
@@ -1311,7 +1317,7 @@ impl Service {
         let witnessed = cycle.as_ref().is_some_and(|cycle| self.same_cycle(cycle));
         let permission = self.state.borrow().release_permission.clone();
         // SAFETY: the command's native callback retains context through this synchronous request.
-        let execution = unsafe { self.execute(owner, context, event, false) };
+        let execution = unsafe { self.execute(owner, context, event, SourceEdit::Ordinary) };
         let reserved_permission = cycle.as_ref().is_some_and(|cycle| {
             permission
                 .as_ref()
@@ -1693,7 +1699,11 @@ impl Service {
                 flags,
                 keyboard: admitted.keyboard,
             };
-            let source_candidate = self.source_candidate(&admitted, &physical);
+            let source_edit = if self.source_candidate(&admitted, &physical) {
+                SourceEdit::FinishForSwitch
+            } else {
+                SourceEdit::Ordinary
+            };
             if !self.current(admitted.guard) {
                 return S_OK;
             }
@@ -1723,7 +1733,7 @@ impl Service {
                 self.revoke_release();
                 // SAFETY: native callback retains context through this synchronous execution.
                 let mut execution =
-                    unsafe { self.execute(owner.clone(), context, event, source_candidate) };
+                    unsafe { self.execute(owner.clone(), context, event, source_edit) };
                 if let Some(operation) = execution.source.take() {
                     // SAFETY: this original inbound callback still owns the exact physical delivery.
                     execution = unsafe {
@@ -1818,7 +1828,7 @@ impl Service {
         owner: crate::com::OwnServiceLease,
         context: *mut c_void,
         event: NativeEvent,
-        source_candidate: bool,
+        source_edit: SourceEdit,
     ) -> Execution {
         use crate::edit::{Effect, Frame};
         self.count(Counter::HandleEntered);
@@ -1868,15 +1878,23 @@ impl Service {
         self.state.borrow_mut().busy = true;
         let _busy = ExecutionCall(self);
         // SAFETY: the inbound transport retains context throughout capture and the synchronous request.
-        let frame =
-            match unsafe { Frame::editing(Rc::clone(self), owner, context, event, authority) } {
-                Ok(frame) => frame,
-                Err(call) => {
-                    self.refuse(Stage::Handle, Cause::Native, call.result);
+        let frame = match unsafe {
+            Frame::editing(
+                Rc::clone(self),
+                owner,
+                context,
+                event,
+                authority,
+                source_edit,
+            )
+        } {
+            Ok(frame) => frame,
+            Err(call) => {
+                self.refuse(Stage::Handle, Cause::Native, call.result);
 
-                    return Execution::default();
-                }
-            };
+                return Execution::default();
+            }
+        };
         if !frame.alive() {
             self.refuse(Stage::Session, Cause::Stale, S_OK);
             return Execution::default();
@@ -1888,7 +1906,6 @@ impl Service {
             }
             return Execution::default();
         };
-        frame.allow_source_handoff(source_candidate);
         self.count(Counter::Requested);
         {
             let mut state = self.state.borrow_mut();

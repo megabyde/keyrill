@@ -626,6 +626,13 @@ impl Service {
             return Execution::default();
         }
         // SAFETY: the live original callback still owns this key and context through its one continuation.
-        unsafe { self.execute(owner, context, event, false) }
+        unsafe {
+            self.execute(
+                owner,
+                context,
+                event,
+                SourceEdit::Continue(Rc::clone(&operation.cancelled)),
+            )
+        }
     }
 }
