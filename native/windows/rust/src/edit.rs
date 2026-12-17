@@ -5,7 +5,7 @@ use crate::engine::{Action, Disposition, Plan};
 use crate::field::{self, CandidateField, Contract, Identity};
 use crate::foreign::document as native;
 use crate::foreign::{self, Call, InterfaceError, Lease, Returned};
-use crate::service::{Authority, Owned, OwnedIdentity, Service, SourceTicket};
+use crate::service::{Authority, Owned, OwnedIdentity, Service, SourceEdit, SourceTicket};
 use keyrill_ffi::NativeEvent;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -170,10 +170,6 @@ impl Frame {
         )
     }
 
-    pub(crate) fn allow_source_handoff(&self, allowed: bool) {
-        self.source_candidate.set(allowed);
-    }
-
     pub(crate) fn take_source_handoff(&self) -> Option<Rc<SourceTicket>> {
         self.source_handoff.borrow_mut().take()
     }
@@ -246,9 +242,27 @@ impl Frame {
         context: *mut std::ffi::c_void,
         event: NativeEvent,
         authority: Authority,
+        source_edit: SourceEdit,
     ) -> std::result::Result<Rc<Self>, Call> {
+        let (source_candidate, cancellation) = match source_edit {
+            SourceEdit::Ordinary => (false, None),
+            SourceEdit::FinishForSwitch => (true, None),
+            SourceEdit::Continue(cancelled) => (false, Some(cancelled)),
+        };
         // SAFETY: forwards the inbound context lifetime required by this constructor.
-        unsafe { Self::capture(service, owner, context, event, authority, true, None) }
+        let frame = unsafe {
+            Self::capture(
+                service,
+                owner,
+                context,
+                event,
+                authority,
+                true,
+                cancellation,
+            )
+        }?;
+        frame.source_candidate.set(source_candidate);
+        Ok(frame)
     }
 
     unsafe fn capture(

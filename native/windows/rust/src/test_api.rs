@@ -3,7 +3,7 @@
 use crate::com;
 use crate::edit::{Effect, Frame};
 use crate::foreign;
-use crate::service::{OBJECTS, Service, WORKERS};
+use crate::service::{OBJECTS, Service, SourceEdit, WORKERS};
 use crate::{field, field_contract, keys};
 use keyrill_ffi::NativeEvent;
 use std::ffi::c_void;
@@ -365,9 +365,12 @@ unsafe extern "system" fn KeyrillTestEvent(
             handle.service.revoke_release();
             // SAFETY: transport retains the context and complete bounded wire object through this entry.
             let accepted = unsafe {
-                handle
-                    .service
-                    .execute(handle.owner.clone(), context, event.read(), false)
+                handle.service.execute(
+                    handle.owner.clone(),
+                    context,
+                    event.read(),
+                    SourceEdit::Ordinary,
+                )
             }
             .eaten;
             // SAFETY: checked writable output belongs to this synchronous caller.
