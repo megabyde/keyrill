@@ -15,7 +15,7 @@ keyrill-core = { path = "../keyrill-core", version = "=0.2.3" }
 
 # File-open flags for dictionary reads, and fcntl in tests
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [lints]
 workspace = true
