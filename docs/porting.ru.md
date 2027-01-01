@@ -1,4 +1,4 @@
-<!-- translation of docs/porting.md at 262e6e10936c819e79334ae66f806cc50a09646e -->
+<!-- translation of docs/porting.md at 196553a45f3a001320f98b9012a55dddfbca47d0 -->
 
 # Перенос на Windows и Linux
 
@@ -220,7 +220,7 @@ flowchart TD
 [проверки Блокнота с тестовой политикой](windows.md#rust-notepad-verification).
 
 Адаптер на [windows-rs](https://github.com/microsoft/windows-rs) использует `windows` и
-`windows-core` версии 0.62.2 для сгенерированных реализаций COM и типов SDK. Типизированные объекты
+`windows-core` версии 0.101.0 для сгенерированных реализаций COM и типов SDK. Типизированные объекты
 из `foreign.rs` владеют ссылками на COM-объекты приложения. Прямой вызов через таблицы виртуальных
 методов SDK сохраняет точные значения HRESULT. Служба перехватывает паники Rust на границах обратных
 вызовов и требует от сторонних реализаций COM возвращать HRESULT и не выбрасывать исключений. Слой
