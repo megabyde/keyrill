@@ -2,6 +2,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #![cfg_attr(windows, allow(non_snake_case))]
 
+#[cfg(any(windows, test))]
+mod apartment;
 #[cfg(windows)]
 mod application_identity;
 #[cfg(windows)]
