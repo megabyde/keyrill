@@ -1,10 +1,14 @@
 #![allow(non_snake_case)]
 use super::*;
 use crate::journal::{Backend, Change, Journal};
+use apartment::Apartment;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::Foundation::{E_FAIL, RPC_E_WRONG_THREAD};
 use windows_core::{BOOL, BSTR, GUID, PCWSTR, implement};
+
+#[path = "../../../rust/src/apartment.rs"]
+mod apartment;
 
 #[path = "tsf_qualification_cleanup.rs"]
 mod qualification_cleanup;
@@ -55,7 +59,7 @@ fn profile_native_character_counts_preserve_exact_utf16_text() {
         layout_failure: Cell::new(Failure::None),
         service: None,
     });
-    let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
+    let provider: ITfInputProcessorProfiles = Provider(Apartment::new(state.clone())).into();
     let mut writes = 0;
     for (index, profile) in PROFILES.iter().enumerate() {
         for description in [profile.description, "", "Я🔑"] {
@@ -141,8 +145,8 @@ struct State {
     layout_failure: Cell<Failure>,
     service: Option<Rc<ServiceState>>,
 }
-#[implement(ITfInputProcessorProfiles)]
-struct Provider(Rc<State>);
+#[implement(ITfInputProcessorProfiles, Agile = false)]
+struct Provider(Apartment<State>);
 impl ITfInputProcessorProfiles_Impl for Provider_Impl {
     fn AddLanguageProfile(
         &self,
@@ -155,6 +159,7 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         icon_len: u32,
         index: u32,
     ) -> windows_core::Result<()> {
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
         // SAFETY: this provider is invoked only by the typed SDK caller with live GUID/buffer inputs.
         let (class, profile, description, icon) = unsafe {
             (
@@ -168,16 +173,16 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         let expected = PROFILES.iter().find(|p| p.language == language).unwrap();
         assert_eq!(profile, expected.id);
         assert_eq!(index, 0);
-        if matches!(self.0.failure.get(), Failure::Before) {
+        if matches!(state.failure.get(), Failure::Before) {
             return Err(E_FAIL.into());
         }
-        self.0.writes.set(self.0.writes.get() + 1);
-        *self.0.value.borrow_mut() = if matches!(self.0.failure.get(), Failure::Partial) {
+        state.writes.set(state.writes.get() + 1);
+        *state.value.borrow_mut() = if matches!(state.failure.get(), Failure::Partial) {
             json!({"description":"partial native effect"})
         } else {
             json!({"description":String::from_utf16(description).unwrap(),"icon":String::from_utf16(icon).unwrap(),"index":0})
         };
-        if matches!(self.0.failure.get(), Failure::After | Failure::Partial) {
+        if matches!(state.failure.get(), Failure::After | Failure::Partial) {
             Err(E_FAIL.into())
         } else {
             Ok(())
@@ -189,23 +194,26 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         _: u16,
         _: *const GUID,
     ) -> windows_core::Result<()> {
-        *self.0.value.borrow_mut() = Value::Null;
-        self.0.writes.set(self.0.writes.get() + 1);
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
+        *state.value.borrow_mut() = Value::Null;
+        state.writes.set(state.writes.get() + 1);
         Ok(())
     }
     fn Register(&self, class: *const GUID) -> windows_core::Result<()> {
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
         // SAFETY: the typed SDK caller retains the GUID for this call.
         assert_eq!(unsafe { *class }, SERVICE_ID);
-        self.0
+        state
             .service
             .as_ref()
             .expect("unexpected Register")
             .apply(true)
     }
     fn Unregister(&self, class: *const GUID) -> windows_core::Result<()> {
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
         // SAFETY: the typed SDK caller retains the GUID for this call.
         assert_eq!(unsafe { *class }, SERVICE_ID);
-        self.0
+        state
             .service
             .as_ref()
             .expect("unexpected Unregister")
@@ -300,6 +308,7 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         profile: *const GUID,
         layout: HKL,
     ) -> windows_core::Result<()> {
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
         // SAFETY: the typed caller retains its fixed service and profile GUIDs for this call.
         unsafe {
             assert_eq!(*class, SERVICE_ID);
@@ -307,12 +316,12 @@ impl ITfInputProcessorProfiles_Impl for Provider_Impl {
         }
         assert_eq!(language, PROFILES[0].language);
         assert_eq!(layout.0 as usize, 0x04090409);
-        let failure = self.0.layout_failure.get();
+        let failure = state.layout_failure.get();
         if matches!(failure, Failure::Before) {
             return Err(E_FAIL.into());
         }
-        self.0.layout_writes.set(self.0.layout_writes.get() + 1);
-        *self.0.layout.borrow_mut() = if matches!(failure, Failure::Partial) {
+        state.layout_writes.set(state.layout_writes.get() + 1);
+        *state.layout.borrow_mut() = if matches!(failure, Failure::Partial) {
             json!("partial native layout")
         } else {
             json!("0x04090409")
@@ -372,7 +381,7 @@ fn injected_native_profile_hresult_is_not_an_installation_acknowledgement() {
             layout_failure: Cell::new(Failure::None),
             service: None,
         });
-        let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
+        let provider: ITfInputProcessorProfiles = Provider(Apartment::new(state.clone())).into();
         let mut backend = Fixture {
             provider,
             state: state.clone(),
@@ -429,7 +438,7 @@ fn profile_checkpoint_and_substitute_layout_failures_recover_without_replaying_p
             layout_failure: Cell::new(failure),
             service: None,
         });
-        let provider: ITfInputProcessorProfiles = Provider(state.clone()).into();
+        let provider: ITfInputProcessorProfiles = Provider(Apartment::new(state.clone())).into();
         let mut backend = Fixture {
             provider,
             state: state.clone(),
@@ -717,7 +726,7 @@ impl ServiceFixture {
             service: Some(service.clone()),
         });
         Self {
-            provider: Provider(state).into(),
+            provider: Provider(Apartment::new(state)).into(),
             state: service,
             saved: None,
             calls: 0,

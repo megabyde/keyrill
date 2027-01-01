@@ -187,7 +187,7 @@ live native-field and unavailable-scope evidence. The current Rust DLL passed th
 [fixture-policy Notepad checks](windows.md#rust-notepad-verification).
 
 The [`windows-rs`](https://github.com/microsoft/windows-rs) adapter uses `windows` and
-`windows-core` 0.62.2 for generated COM identity and SDK types. Typed leases in `foreign.rs` own
+`windows-core` 0.101.0 for generated COM identity and SDK types. Typed leases in `foreign.rs` own
 host COM references. Raw SDK vtables preserve exact HRESULTs. The service contains Rust panics at
 callbacks and requires foreign COM implementations to obey the standard HRESULT and no-throw
 contract. The C++ exception-recovery layer is retired. The proof editor, independent raw COM

@@ -20,7 +20,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::*;
-use windows_core::{HRESULT, Interface, PCWSTR, PWSTR};
+use windows_core::{Interface, PCWSTR, PWSTR};
 
 const DACL: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
 static NEXT_WRITE: AtomicU64 = AtomicU64::new(0);
@@ -379,7 +379,7 @@ pub(super) fn cleanup_version(root: &Path, directory: &Path) -> Result<bool> {
                         || error
                             .downcast_ref::<windows_core::Error>()
                             .map(windows_core::Error::code)
-                            == Some(HRESULT::from_win32(code.0))
+                            == Some(code.to_hresult())
                 }) =>
         {
             Ok(false)
@@ -407,7 +407,7 @@ fn open_cleanup_file(path: &Path, expected_hash: &str) -> Result<File> {
 }
 
 fn mark_cleanup_file(file: &File) -> Result<()> {
-    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     // SAFETY: the verified exclusive file handle and disposition buffer live through the call.
     unsafe {
         SetFileInformationByHandle(

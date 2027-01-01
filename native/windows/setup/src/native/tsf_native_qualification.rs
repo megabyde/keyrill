@@ -180,8 +180,8 @@ struct Forwarding {
     calls: Cell<usize>,
     result: Cell<Option<i32>>,
 }
-#[implement(ITfInputProcessorProfiles)]
-struct Forwarder(Rc<Forwarding>);
+#[implement(ITfInputProcessorProfiles, Agile = false)]
+struct Forwarder(Apartment<Forwarding>);
 
 macro_rules! reject {
     ($(fn $name:ident($($arg:ident: $ty:ty),*) -> $result:ty;)*) => {
@@ -203,23 +203,24 @@ impl ITfInputProcessorProfiles_Impl for Forwarder_Impl {
         icon_len: u32,
         index: u32,
     ) -> windows_core::Result<()> {
+        let state = self.0.get().ok_or(RPC_E_WRONG_THREAD)?;
         if class.is_null() || profile.is_null() || description.is_null() || icon.is_null() {
             return Err(E_FAIL.into());
         }
         // SAFETY: only profile_write_with supplies the live immutable GUIDs and buffers.
         let expected = unsafe { *class == SERVICE_ID && *profile == PROFILES[0].id };
-        self.0.calls.set(self.0.calls.get() + 1);
-        if !expected || language != PROFILES[0].language || index != 0 || self.0.calls.get() != 1 {
+        state.calls.set(state.calls.get() + 1);
+        if !expected || language != PROFILES[0].language || index != 0 || state.calls.get() != 1 {
             return Err(E_FAIL.into());
         }
         // SAFETY: translate only the validated production tuple. Original pointers and counts
         // remain untouched, exercising the writer's actual storage through the native call.
         let result = unsafe {
-            (self.0.native.vtable().AddLanguageProfile)(
-                self.0.native.as_raw(),
-                &self.0.ids.service,
+            (state.native.vtable().AddLanguageProfile)(
+                state.native.as_raw(),
+                &state.ids.service,
                 language,
-                &self.0.ids.profiles[0],
+                &state.ids.profiles[0],
                 *description,
                 description_len,
                 *icon,
@@ -227,7 +228,7 @@ impl ITfInputProcessorProfiles_Impl for Forwarder_Impl {
                 index,
             )
         };
-        self.0.result.set(Some(result.0));
+        state.result.set(Some(result.0));
         result.ok()
     }
     reject! {
@@ -683,7 +684,8 @@ pub(super) fn run() -> Result<()> {
             calls: Cell::new(0),
             result: Cell::new(None),
         });
-        let forwarder: ITfInputProcessorProfiles = Forwarder(forwarding.clone()).into();
+        let forwarder: ITfInputProcessorProfiles =
+            Forwarder(Apartment::new(forwarding.clone())).into();
         let desired = json!({"description":description,"icon":desired_path,"index":0});
         let outcome = profile_write_with(&forwarder, 0, &desired);
         evidence.record("update-result",&json!({"hresult":forwarding.result.get(),"calls":forwarding.calls.get(),"error":outcome.err().map(|error|error.to_string())}))?;

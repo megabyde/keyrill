@@ -14,7 +14,7 @@ use windows::Win32::System::SystemServices::{ACCESS_ALLOWED_ACE_TYPE, ACCESS_DEN
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::WindowsProgramming::DRIVE_FIXED;
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsWindow};
-use windows_core::{HRESULT, PCWSTR, PWSTR, Result};
+use windows_core::{PCWSTR, PWSTR, Result};
 
 const TARGET: Target = if cfg!(target_pointer_width = "64") {
     Target::X64
@@ -33,7 +33,7 @@ impl Drop for Handle {
 }
 
 fn unavailable() -> windows_core::Error {
-    windows_core::Error::from_hresult(HRESULT::from_win32(ERROR_NOT_SUPPORTED.0))
+    ERROR_NOT_SUPPORTED.into()
 }
 
 fn wide(path: &Path) -> Result<Vec<u16>> {

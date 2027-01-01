@@ -1,6 +1,8 @@
 use super::*;
 use crate::com;
 use crate::service::Service;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 fn frame(current: Rc<dyn Fn() -> bool>) -> Rc<Frame> {
     Rc::new(Frame {
@@ -52,7 +54,7 @@ fn native_status_requires_exact_success() {
 }
 
 #[implement(ITfEditSession, Agile = false)]
-struct ReturnedObject(Rc<Cell<u32>>);
+struct ReturnedObject(Arc<AtomicU32>);
 
 impl ITfEditSession_Impl for ReturnedObject_Impl {
     fn DoEditSession(&self, _: u32) -> Result<()> {
@@ -62,15 +64,15 @@ impl ITfEditSession_Impl for ReturnedObject_Impl {
 
 impl Drop for ReturnedObject {
     fn drop(&mut self) {
-        self.0.set(self.0.get() + 1);
+        self.0.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 #[test]
 fn normally_returned_interface_is_retired_after_nonexact_status() {
     let frame = frame(Rc::new(|| true));
-    let drops = Rc::new(Cell::new(0));
-    let object: ITfEditSession = ReturnedObject(Rc::clone(&drops)).into();
+    let drops = Arc::new(AtomicU32::new(0));
+    let object: ITfEditSession = ReturnedObject(Arc::clone(&drops)).into();
     // SAFETY: the generated object transfers exactly its one live COM reference to this lease.
     let lease = unsafe { foreign::adopt::<ITfEditSession>(object.into_raw()) }.unwrap();
     let output = frame.required(|| Returned {
@@ -78,7 +80,7 @@ fn normally_returned_interface_is_retired_after_nonexact_status() {
         value: Some(lease),
     });
     assert!(output.is_none());
-    assert_eq!(drops.get(), 1);
+    assert_eq!(drops.load(Ordering::Relaxed), 1);
     assert_eq!(frame.value.get().reason, Reason::Native);
 }
 
@@ -88,16 +90,14 @@ fn generated_callback_rejects_wrong_thread_before_touching_frame() {
         panic!("wrong-thread callback touched its frame")
     }));
     let session: ITfEditSession = MetadataSession {
-        // SAFETY: GetCurrentThreadId has no memory preconditions.
-        thread: unsafe { GetCurrentThreadId() },
-        frame: Rc::clone(&frame),
+        frame: Apartment::new(Rc::clone(&frame)),
     }
     .into();
     let address = session.as_raw() as usize;
     let result = std::thread::spawn(move || {
         let pointer = address as *mut std::ffi::c_void;
         // SAFETY: the originating thread retains the generated COM object until join. This
-        // deliberately invalid thread schedule may only read the callback's immutable thread ID.
+        // deliberately invalid thread schedule can only look up the token in its own apartment.
         unsafe {
             let vtable = *(pointer as *const *const ITfEditSession_Vtbl);
             ((*vtable).DoEditSession)(pointer, 1)
@@ -113,9 +113,7 @@ fn generated_callback_rejects_wrong_thread_before_touching_frame() {
 fn callback_panic_is_contained_and_has_a_distinct_receipt() {
     let frame = frame(Rc::new(|| panic!("metadata current callback panic")));
     let session: ITfEditSession = MetadataSession {
-        // SAFETY: GetCurrentThreadId has no memory preconditions.
-        thread: unsafe { GetCurrentThreadId() },
-        frame: Rc::clone(&frame),
+        frame: Apartment::new(Rc::clone(&frame)),
     }
     .into();
     // SAFETY: this is a live generated object on its owning thread with a scalar edit cookie.
