@@ -94,11 +94,19 @@ case "late-reversal":
     expected = prefix
 case "refocus":
     expected = prefix
-case "ru":
+case "separator":
     guard matches(target, prefix) else { exit(4) }
-    for code in [kVK_Space, kVK_ANSI_W, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D, kVK_Space] {
+    key(CGKeyCode(kVK_Space))
+    expected = prefix + " "
+case "ru-letters":
+    guard matches(target, prefix + " ") else { exit(4) }
+    for code in [kVK_ANSI_W, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
         key(CGKeyCode(code))
     }
+    expected = prefix + " цщкдв"
+case "ru":
+    guard matches(target, prefix + " цщкдв") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
     expected = prefix + " world "
 case "ru-reversal":
     guard matches(target, prefix + " world ") else { exit(4) }
@@ -114,5 +122,14 @@ for _ in 0..<50 {
     guard let current = field(app), CFEqual(current, target) else { exit(3) }
     count = matches(target, expected) ? count + 1 : 0
     if count == 2 { exit(0) }
+}
+// Report only a classification, never the contents of the field.
+if let current = field(app), CFEqual(current, target),
+   let value = attribute(target, kAXValueAttribute as CFString) as? String {
+    if value == expected { print("selection mismatch or unstable result") }
+    else if value == prefix + " world" { print("English layout still active") }
+    else if value == prefix + " цщкдв " { print("uncorrected Russian input") }
+    else if !value.hasPrefix(prefix) { print("prefix mismatch") }
+    else { print("unexpected suffix") }
 }
 exit(5)

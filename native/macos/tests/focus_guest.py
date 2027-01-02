@@ -187,7 +187,7 @@ def main():
             for host in ("browser", "editor"):
                 if host == "editor":
                     output("open", "-b", "com.apple.TextEdit", doc)
-                for case in ("refocus", "ru", "ru-reversal"):
+                for case in ("refocus", "separator", "ru-letters", "ru", "ru-reversal"):
                     check(host, "RU", case)
             return 0
         failures = 0
