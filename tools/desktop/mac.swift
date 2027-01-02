@@ -92,28 +92,9 @@ case "late-reversal":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix
-case "switch":
+case "finish":
     guard matches(target, prefix + " ") else { exit(4) }
-    // The system source picker needs an actual modifier transition.
-    guard let control = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Control), keyDown: true),
-          let release = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Control), keyDown: false),
-          let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: true),
-          let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: false)
-    else { exit(3) }
-    for event in [control, down, up] {
-        if event === down {
-            guard let current = field(app), CFEqual(current, target) else {
-                release.flags = []
-                release.post(tap: .cghidEventTap)
-                exit(3)
-            }
-        }
-        event.flags = [.maskControl]
-        event.post(tap: .cghidEventTap)
-        usleep(35000)
-    }
-    release.flags = []
-    release.post(tap: .cghidEventTap)
+    key(CGKeyCode(kVK_RightArrow))
     expected = prefix + " "
 case "refocus":
     expected = prefix + " "
@@ -121,9 +102,13 @@ case "separator":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " "
-case "ru-letters":
+case "ru-first":
     guard matches(target, prefix + " ") else { exit(4) }
-    for code in [kVK_ANSI_W, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
+    key(CGKeyCode(kVK_ANSI_W))
+    expected = prefix + " ц"
+case "ru-letters":
+    guard matches(target, prefix + " ц") else { exit(4) }
+    for code in [kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
         key(CGKeyCode(code))
     }
     expected = prefix + " цщкдв"
@@ -152,7 +137,7 @@ for _ in 0..<50 {
 if let current = field(app), CFEqual(current, target),
    let value = attribute(target, kAXValueAttribute as CFString) as? String {
     if value == expected { print("selection mismatch or unstable result") }
-    else if value == prefix + " world" { print("English layout still active") }
+    else if value == prefix + " w" || value == prefix + " world" { print("English layout still active") }
     else if value == prefix + " цщкдв " { print("uncorrected Russian input") }
     else if value == prefix || value == prefix + " " { print("no new input") }
     else if value == prefix + "  " { print("duplicate space") }

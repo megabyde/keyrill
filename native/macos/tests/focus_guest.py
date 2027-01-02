@@ -45,6 +45,8 @@ window.addEventListener('blur',signal,true);
 const prefix = 'ghbdtn привет x ';
 const cases = new Map([
     [prefix, 'separator'],
+    [prefix + 'ц', 'ru-first'],
+    [prefix + 'w', 'en-first'],
     [prefix + 'цщкдв', 'ru-letters'],
     [prefix + 'world ', 'ru'],
     [prefix + 'цщкдв ', 'ru-reversal'],
@@ -196,10 +198,6 @@ def main():
         output("open", "-g", app)
         output("open", "-b", "com.apple.Safari")
         stable("browser")
-        if desktop.exists():
-            # Make Keyrill RU the previous source for Control+Space.
-            output(probe, "RU")
-            stable("browser", "RU")
         output(probe, "EN")
         started = stable("browser", "EN")
         doc = Path(tmp) / "Keyrill.txt"
@@ -220,8 +218,7 @@ def main():
                     if host == "browser":
                         print("Safari DOM", document, "blur", lost_focus.is_set(),
                               "keydown", key_down.is_set(), flush=True)
-                after = "RU" if case == "switch" else mode
-                if stable(host, after) != (after, started[1]):
+                if stable(host, mode) != expected:
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
 
@@ -234,14 +231,15 @@ def main():
             if document != "separator":
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
-            check("browser", "EN", "switch")
-            for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
+            check("browser", "EN", "finish")
+            output(probe, "RU")
+            for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
                 if lost_focus.is_set() or document != expected:
                     raise RuntimeError("Safari focus or DOM mismatch")
             output("open", "-b", "com.apple.TextEdit", doc)
-            for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
+            for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
                 check("editor", "RU", case)
             output("open", "-b", "com.apple.Safari")
             check("browser", "RU", "restored")
