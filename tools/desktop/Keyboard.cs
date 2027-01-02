@@ -35,6 +35,40 @@ public static class Keyboard {
         return GetClassName(h, name, name.Capacity) > 0 && name.ToString() == expected;
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr h, uint message, IntPtr w, System.Text.StringBuilder l);
+
+    static IntPtr SettingsControl(Process settings, int id) {
+        IntPtr root = settings.MainWindowHandle;
+        IntPtr control = GetDlgItem(root, id);
+        uint owner;
+        if (settings.HasExited || !IsClass(root, "KeyrillSettingsWindow") ||
+            control == IntPtr.Zero || GetParent(control) != root ||
+            GetWindowThreadProcessId(control, out owner) == 0 || owner != settings.Id)
+            throw new InvalidOperationException("Settings control unavailable");
+        return control;
+    }
+
+    public static void Configure(Process settings) {
+        // These Win32 autocheckboxes need not expose UIA TogglePattern on Server.
+        const uint getCheck = 0x00f0, click = 0x00f5, getText = 0x000d;
+        foreach (int id in new int[] { 101, 102 }) {
+            IntPtr button = SettingsControl(settings, id);
+            int expected = id == 101 ? 1 : 0;
+            if (SendMessage(button, getCheck, IntPtr.Zero, IntPtr.Zero).ToInt32() != expected)
+                SendMessage(button, click, IntPtr.Zero, IntPtr.Zero);
+            if (SendMessage(button, getCheck, IntPtr.Zero, IntPtr.Zero).ToInt32() != expected)
+                throw new InvalidOperationException("Settings checkbox mismatch");
+        }
+        SendMessage(SettingsControl(settings, 116), click, IntPtr.Zero, IntPtr.Zero);
+        var status = new System.Text.StringBuilder(256);
+        SendMessage(SettingsControl(settings, 119), getText, new IntPtr(status.Capacity), status);
+        if (!status.ToString().StartsWith("Saved.", StringComparison.Ordinal))
+            throw new InvalidOperationException("Missing settings readback confirmation");
+    }
+
     public static bool Focused(Process editor) {
         editor.Refresh();
         IntPtr h = GetForegroundWindow();

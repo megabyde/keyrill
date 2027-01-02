@@ -37,11 +37,6 @@ function Open-Window($file) {
     [void][Keyboard]::SetForegroundWindow($p.MainWindowHandle)
     return $p
 }
-function Control($id) {
-    $condition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, [string]$id)
-    return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-}
 function Inspect($case) {
     if ($notepad) {
         $null = & .\KeyrillHostInspect.exe public-case $editor.Id $case
@@ -58,22 +53,12 @@ function Assert-Document($case) {
 }
 Stage 'initialize'
 Add-Type -Path .\Keyboard.cs
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Register-Step status
 Register-Step check
 Register-Step enable
 Stage 'preferences'
 $settings = Open-Window .\candidate\x64\KeyrillSettings.exe
-$window = [System.Windows.Automation.AutomationElement]::FromHandle($settings.MainWindowHandle)
-Wait-Until { (Control 116).Current.IsEnabled }
-foreach ($id in 101,102) {
-    $box = (Control $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-    $expected = if ($id -eq 101) { 'On' } else { 'Off' }
-    if ($box.Current.ToggleState.ToString() -ne $expected) { $box.Toggle() }
-    if ($box.Current.ToggleState.ToString() -ne $expected) { throw 'Preference mismatch' }
-}
-(Control 116).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-Wait-Until { (Control 119).Current.Name -like 'Saved.*' }
+[Keyboard]::Configure($settings)
 if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Settings still open' }
 
 $notepad = $false
@@ -83,6 +68,7 @@ Wait-Until { [Keyboard]::Focused($editor) }
 Stage 'english'
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
     $status = & .\KeyrillProofInspect.exe $editor.Id service
+    if ($LASTEXITCODE -eq 0) { Write-Host (($status -split '; ')[0..8] -join '; ') }
     if ($LASTEXITCODE -eq 0 -and ($status -join " ") -match 'state=Available;' -and
         $status -match '; mode=1;' -and $status -match '; active=1; stopped=0;') { break }
     if ($attempt -eq 11) { throw "No English profile" }
