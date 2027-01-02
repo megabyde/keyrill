@@ -232,12 +232,29 @@ def main():
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
             check("browser", "EN", "finish")
+            sample = Path(tmp) / "server.sample"
             output(probe, "RU")
-            for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
-                check("browser", "RU", case)
-                expected = "separator" if case == "refocus" else case
-                if lost_focus.is_set() or document != expected:
-                    raise RuntimeError("Safari focus or DOM mismatch")
+            sampler = subprocess.Popen(
+                ["/usr/bin/sample", started[1], "4", "20", "-file", sample],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            try:
+                for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
+                    check("browser", "RU", case)
+                    expected = "separator" if case == "refocus" else case
+                    if lost_focus.is_set() or document != expected:
+                        raise RuntimeError("Safari focus or DOM mismatch")
+            finally:
+                # Report only known frames, never the raw trace.
+                if sampler.wait(timeout=10) == 0 and sample.exists():
+                    trace = sample.read_bytes()
+                    sample.unlink()
+                    for symbol in (b"setValue:forTag:", b"overrideKeyboard", b"activateServer:",
+                                   b"handleEvent:", b"finishInClient:", b"commitComposition:",
+                                   b"IMKInputController", b"CFRunLoopRun"):
+                        print("sample", symbol.decode(), trace.count(symbol), flush=True)
+                else:
+                    print("sample unavailable", flush=True)
             output("open", "-b", "com.apple.TextEdit", doc)
             for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
                 check("editor", "RU", case)
