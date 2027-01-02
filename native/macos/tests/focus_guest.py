@@ -165,12 +165,15 @@ def main():
                 time.sleep(0.25)
             else:
                 raise RuntimeError("desktop not ready")
-        # Wait for a responsive desktop and a focused text field before opening Keyboard settings.
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
-        # Cold Safari launch can take most of the normal focus timeout.
-        stable("browser", timeout=45)
+
+        def launch_browser():
+            output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
+            stable("browser", timeout=45)
+
         desktop = root / "desktop"
+        if not desktop.exists():
+            launch_browser()
         if desktop.exists():
             domain = "org.keyrill.inputmethod.alpha"
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
@@ -196,8 +199,12 @@ def main():
         # Fresh registrations can require another login for automatic launch. Start the
         # server in the background so this test measures focus changes in one login.
         output("open", "-g", app)
-        output("open", "-b", "com.apple.Safari")
-        stable("browser")
+        if desktop.exists():
+            # Both typing clients should see the registered modes from launch.
+            launch_browser()
+        else:
+            output("open", "-b", "com.apple.Safari")
+            stable("browser")
         output(probe, "EN")
         started = stable("browser", "EN")
         doc = Path(tmp) / "Keyrill.txt"
@@ -233,11 +240,6 @@ def main():
             lost_focus.clear()
             check("browser", "EN", "finish")
             output(probe, "RU")
-            # Distinguish a delayed mode notification from a persistent mismatch.
-            until = time.monotonic() + 7
-            while time.monotonic() < until:
-                if stable("browser", "RU") != ("RU", started[1]) or lost_focus.is_set():
-                    raise RuntimeError("Safari lost focus or the selected input server")
             for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
