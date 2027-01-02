@@ -94,7 +94,26 @@ case "late-reversal":
     expected = prefix
 case "switch":
     guard matches(target, prefix + " ") else { exit(4) }
-    key(CGKeyCode(kVK_Space), [.maskControl])
+    // The system source picker needs an actual modifier transition.
+    guard let control = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Control), keyDown: true),
+          let release = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Control), keyDown: false),
+          let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: true),
+          let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: false)
+    else { exit(3) }
+    for event in [control, down, up] {
+        if event === down {
+            guard let current = field(app), CFEqual(current, target) else {
+                release.flags = []
+                release.post(tap: .cghidEventTap)
+                exit(3)
+            }
+        }
+        event.flags = [.maskControl]
+        event.post(tap: .cghidEventTap)
+        usleep(35000)
+    }
+    release.flags = []
+    release.post(tap: .cghidEventTap)
     expected = prefix + " "
 case "refocus":
     expected = prefix + " "
