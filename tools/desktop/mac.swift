@@ -1,4 +1,4 @@
-// Only the test driver in the isolated Tart clone invokes this executable.
+// Only the test driver in the disposable macOS guest invokes this executable.
 import Cocoa
 import Carbon
 
@@ -49,7 +49,7 @@ guard let rawSeed = try? String(contentsOfFile: share + "timing", encoding: .utf
       let seed = UInt16(rawSeed) else { exit(2) }
 var timing = UInt32(seed)
 
-func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], rapid: Bool = false) {
     guard let current = field(app), CFEqual(current, target),
           let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
@@ -59,14 +59,16 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
     down.post(tap: .cghidEventTap)
     up.post(tap: .cghidEventTap)
     timing = (25173 * timing + 13849) % 65536
-    usleep(seed == 0 ? 50000 : (5 + timing % 96) * 1000)
+    if !rapid { usleep(seed == 0 ? 50000 : (5 + timing % 96) * 1000) }
 }
 
+let word = [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space]
+let prefix = "ghbdtn привет x"
 let expected: String
 switch args[3] {
 case "correction":
     guard matches(target, "") else { exit(4) }
-    for code in [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space] {
+    for code in word {
         key(CGKeyCode(code))
     }
     expected = "привет "
@@ -74,6 +76,42 @@ case "reversal":
     guard matches(target, "привет ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = "ghbdtn "
+case "partial":
+    guard matches(target, "ghbdtn ") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_X))
+    expected = "ghbdtn x"
+case "erase":
+    guard matches(target, "ghbdtn x") else { exit(4) }
+    key(CGKeyCode(kVK_Delete))
+    expected = "ghbdtn "
+case "burst":
+    guard matches(target, "ghbdtn ") else { exit(4) }
+    for code in word + [kVK_ANSI_X] { key(CGKeyCode(code), rapid: true) }
+    expected = prefix
+case "late-reversal":
+    guard matches(target, prefix) else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
+    expected = prefix
+case "refocus":
+    expected = prefix + " "
+case "separator":
+    guard matches(target, prefix) else { exit(4) }
+    key(CGKeyCode(kVK_Space))
+    expected = prefix + " "
+case "ru-letters":
+    guard matches(target, prefix + " ") else { exit(4) }
+    for code in [kVK_ANSI_W, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
+        key(CGKeyCode(code))
+    }
+    expected = prefix + " цщкдв"
+case "ru":
+    guard matches(target, prefix + " цщкдв") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
+    expected = prefix + " world "
+case "ru-reversal":
+    guard matches(target, prefix + " world ") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
+    expected = prefix + " цщкдв "
 default: exit(2)
 }
 
@@ -84,5 +122,17 @@ for _ in 0..<50 {
     guard let current = field(app), CFEqual(current, target) else { exit(3) }
     count = matches(target, expected) ? count + 1 : 0
     if count == 2 { exit(0) }
+}
+// Report only a classification, never the contents of the field.
+if let current = field(app), CFEqual(current, target),
+   let value = attribute(target, kAXValueAttribute as CFString) as? String {
+    if value == expected { print("selection mismatch or unstable result") }
+    else if value == prefix + " world" { print("English layout still active") }
+    else if value == prefix + " цщкдв " { print("uncorrected Russian input") }
+    else if value == prefix || value == prefix + " " { print("no new input") }
+    else if value == prefix + "  " { print("duplicate space") }
+    else if value == prefix + "x " { print("duplicate final letter") }
+    else if !value.hasPrefix(prefix) { print("prefix mismatch") }
+    else { print("unexpected suffix") }
 }
 exit(5)

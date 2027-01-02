@@ -1,13 +1,19 @@
 param([guid]$Token, [uint16]$Seed, [switch]$Hosted)
 $ErrorActionPreference = 'Stop'
 if ($Hosted) {
-    $experiment = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_REF -eq 'refs/pull/53/merge'
-    $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/main'
+    $internal = $false
+    if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+        $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+        $internal = $event.pull_request.head.repo.full_name -eq 'megabyde/keyrill' -and
+            $event.pull_request.base.ref -eq 'main' -and $event.number -gt 0 -and
+            $env:GITHUB_REF -eq "refs/pull/$($event.number)/merge"
+    }
+    $main = $env:GITHUB_EVENT_NAME -in 'push','workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/main'
     if ($env:RUNNER_KIND -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
-        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or !($experiment -or $manual) -or
+        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or !($internal -or $main) -or
         $PSScriptRoot -ne "$env:GITHUB_WORKSPACE\target\desktop" -or
         ![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
-        throw 'Requires an interactive GitHub-hosted Windows desktop for PR 53 or a manual main run'
+        throw 'Requires an interactive GitHub-hosted Windows desktop for an internal PR or main'
     }
 } elseif ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
     (Get-CimInstance Win32_ComputerSystem).Model -ne 'Virtual Machine' -or
@@ -47,11 +53,11 @@ function Inspect($case) {
     }
     return $LASTEXITCODE -eq 0
 }
-function Assert-Document($case) {
+function Assert-Document($case, $field = 101) {
     Stage $case
-    Wait-Until { [Keyboard]::Focused($editor) -and (Inspect $case) }
+    Wait-Until { [Keyboard]::Focused($editor, $field) -and (Inspect $case) }
     Start-Sleep -Milliseconds 150
-    if (![Keyboard]::Focused($editor) -or !(Inspect $case)) { throw 'Unstable result' }
+    if (![Keyboard]::Focused($editor, $field) -or !(Inspect $case)) { throw 'Unstable result' }
 }
 Stage 'initialize'
 Add-Type -Path .\Keyboard.cs
@@ -165,6 +171,29 @@ Stage 'reversing'
 Assert-Document model-reversed
 Start-Sleep -Seconds 2
 Assert-Document model-reversed
+
+[Keyboard]::Partial($editor)
+Assert-Document partial
+[Keyboard]::Erase($editor)
+Assert-Document model-reversed
+[Keyboard]::Burst($editor)
+try { Assert-Document continued }
+catch {
+    foreach ($case in 'literal-burst','switched-burst','boundary-only') {
+        if (Inspect $case) { Write-Host "Unexpected burst result: $case" }
+    }
+    & .\KeyrillProofInspect.exe $editor.Id service
+    & .\KeyrillProofInspect.exe $editor.Id routing
+    throw
+}
+[Keyboard]::Reverse($editor)
+Assert-Document continued
+[Keyboard]::NextField($editor)
+Assert-Document field-b 102
+[Keyboard]::CorrectSecond($editor)
+Assert-Document corrected-b 102
+[Keyboard]::PreviousField($editor)
+Assert-Document returned-a
 
 # Use a fresh packaged Notepad process, never a restored user document.
 Write-Host 'Passed model correction and reversal in RichEdit'

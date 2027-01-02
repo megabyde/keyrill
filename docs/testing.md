@@ -70,9 +70,16 @@ that field as focused. The test sends no keystrokes and never reads the address.
 
 #### GitHub-hosted runners
 
-Once the workflow is on main, open **Actions** → **Hosted desktop** → **Run workflow**, select
-`main` and run it. The two jobs use the disposable GitHub VMs directly. They require neither
-self-hosted runners nor the `KEYRILL_DESKTOP` variable. Automatic runs are limited to PR #53.
+**Hosted desktop** runs on pushes to `main` and on pull requests from branches in this repository to
+`main`. To repeat the tests, open **Actions** → **Hosted desktop** → **Run workflow** and select
+`main`. Both jobs run on disposable GitHub VMs. They don't require the `KEYRILL_DESKTOP` variable.
+
+After reversing the first correction, the driver types and erases a letter, then types the next
+word, Space and a letter without a delay between keys. A late reversal must leave the entire field
+and the caret unchanged. On macOS the driver switches between TextEdit and Safari, selects RU and
+checks that `цщкдв` and Space give `world ` and that reversal restores `цщкдв `. On Windows it uses
+Tab to move to the second RichEdit field, corrects a word there and returns with Shift+Tab. The
+inspector checks both fields and the caret in the active field.
 
 On macOS the test uses TextEdit and Safari. On Windows it checks literal input in RichEdit before
 installing Keyrill. The proof editor's embedded manifest resolves the service to `KeyrillTsf.dll`

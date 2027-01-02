@@ -1,5 +1,7 @@
 name: Hosted desktop
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -9,8 +11,8 @@ jobs:
   mac:
     if: >-
       github.repository == 'megabyde/keyrill' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'pull_request' && github.event.number == 53 &&
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: macos-15
     timeout-minutes: 15
@@ -51,8 +53,8 @@ jobs:
   windows:
     if: >-
       github.repository == 'megabyde/keyrill' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'pull_request' && github.event.number == 53 &&
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: windows-2025
     timeout-minutes: 25
