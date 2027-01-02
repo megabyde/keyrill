@@ -72,22 +72,31 @@ that field as focused. The test sends no keystrokes and never reads the address.
 
 **Hosted desktop** runs on pushes to `main` and on pull requests from branches in this repository to
 `main`. To repeat the tests, open **Actions** → **Hosted desktop** → **Run workflow** and select
-`main`. Both jobs run on disposable GitHub VMs. They don't require the `KEYRILL_DESKTOP` variable.
+`main`. The jobs run on disposable GitHub VMs. They don't require the `KEYRILL_DESKTOP` variable.
 
 After reversing the first correction, the driver types and erases a letter, then types the next
 word, Space and a letter without a delay between keys. A late reversal must leave the entire field
-and the caret unchanged. On macOS the driver switches between TextEdit and Safari, selects RU and
-checks that `цщкдв` and Space give `world ` and that reversal restores `цщкдв `. On Windows it uses
-Tab to move to the second RichEdit field, corrects a word there and returns with Shift+Tab. The
-inspector checks both fields and the caret in the active field.
+and the caret unchanged. In TextEdit and Safari the driver selects Keyrill RU from the macOS input
+menu without leaving the field. The first W must produce `ц` before the driver types the rest of the
+word. After Space, `цщкдв ` must become `world `. Reversing the correction must restore `цщкдв `.
 
-On macOS the test uses TextEdit and Safari. On Windows it checks literal input in RichEdit before
-installing Keyrill. The proof editor's embedded manifest resolves the service to `KeyrillTsf.dll`
-next to the executable. After registration, the smoke test checks that activation fails without the
-adjacent DLL and succeeds with it. The driver checks the loaded module path and compares the file
-hash with the x64 package before testing correction and reversal. A runner without a supported
-Notepad package reports that case as untested. A successful RichEdit run does not establish Notepad
-compatibility.
+The guest selects the mode from the menu because `TISSelectInputSource` in a separate process could
+report success and leave the first W in the field as `w` even when the selected mode was RU.
+
+A separate macOS job enables automatic switching in Safari. After `ghbdtn` and Space, the driver
+checks for `привет ` and RU. After `цщкдв` and Space it checks for `world ` and EN. The same W key
+must produce `ц` after the first switch and `w` after the second. The local page and Accessibility
+check the text and caret independently. Losing focus during either switch fails the test.
+
+On Windows the driver uses Tab to move to the second RichEdit field, corrects a word there and
+returns with Shift+Tab. The inspector checks both fields and the caret in the active field.
+
+The Windows test checks literal input in RichEdit before installing Keyrill. The proof editor's
+embedded manifest resolves the service to `KeyrillTsf.dll` next to the executable. After
+registration, the smoke test checks that activation fails without the adjacent DLL and succeeds with
+it. The driver checks the loaded module path and compares the file hash with the x64 package before
+testing correction and reversal. A runner without a supported Notepad package reports that case as
+untested. A successful RichEdit run does not establish Notepad compatibility.
 
 #### Local virtual machines
 
@@ -99,10 +108,11 @@ host.
 #### macOS
 
 Run `./tools/verify macos-desktop` with the same prerequisites as `macos-focus`. You can supply a
-trusted app ZIP as the second argument. The guest must already allow Accessibility and event
-posting. The test types `ghbdtn` and Space in TextEdit and the local Safari text area. It checks for
-`привет` followed by one space, presses Control+Option+Z and checks for the original word and space.
-Each check includes the complete field and the collapsed UTF-16 selection at its end.
+trusted app ZIP as the second argument. The guest must already allow Accessibility and event posting
+and show the input menu in the menu bar. The test types `ghbdtn` and Space in TextEdit and the local
+Safari text area. It checks for `привет` followed by one space, presses Control+Option+Z and checks
+for the original word and space. Each check includes the complete field and the collapsed UTF-16
+selection at its end.
 
 #### Windows
 

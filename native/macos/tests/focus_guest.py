@@ -14,7 +14,6 @@ app = Path.home() / "Library/Input Methods/KeyrillAlpha.app"
 probe = root / "focus_guest"
 focused = threading.Event()
 lost_focus = threading.Event()
-key_down = threading.Event()
 document = "unknown"
 automatic = (root / "automatic").exists()
 
@@ -43,7 +42,7 @@ const signal = () => {
 window.addEventListener('focus',signal,true);
 window.addEventListener('blur',signal,true);
 // Report only fixed fixture states. Never send the field value or the keys.
-const prefix = 'ghbdtn привет x ';
+const prefix = 'FIXTURE_PREFIX';
 const cases = new Map([
     [prefix, 'separator'],
     [prefix + 'ц', 'ru-first'],
@@ -63,19 +62,13 @@ function observe() {
         pending = pending.then(() => fetch('/state/' + state, {cache:'no-store'}));
     }
 }
-field.addEventListener('keydown', () => {
-    pending = pending.then(() => fetch('/keydown', {cache:'no-store'}));
-});
 field.addEventListener('input', observe);
 document.addEventListener('selectionchange', observe);
 field.focus();
 signal();
 </script>"""
-            if automatic:
-                body = body.replace("ghbdtn привет x ", "привет ")
-            body = body.encode()
-        elif self.path == "/keydown":
-            key_down.set()
+            prefix = "привет " if automatic else "ghbdtn привет x "
+            body = body.replace("FIXTURE_PREFIX", prefix).encode()
         elif self.path == "/focus":
             focused.set()
         elif self.path == "/blur":
@@ -83,7 +76,8 @@ signal();
             lost_focus.set()
         elif self.path in {
             "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
-            "/state/ru-first", "/state/en-first", "/state/en-next", "/state/selection", "/state/other",
+            "/state/ru-first", "/state/en-first", "/state/en-next",
+            "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
         self.send_response(200)
@@ -181,8 +175,6 @@ def main():
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
             output("defaults", "write", domain, "AutomaticInputSourceSwitchingEnabled",
                    "-bool", "true" if automatic else "false")
-        stages = root / "stages"
-        stages.touch()
         output(probe, "register")
         output(probe, "enable")
         # System Settings can still be waiting for confirmation after TISEnableInputSource returns.
@@ -213,23 +205,17 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         if desktop.exists():
-            trace = stages.open()
-
             def check(host, mode, case, after=None):
                 print("generated", host, case, flush=True)
-                expected = (mode, started[1])
-                if stable(host, mode) != expected:
+                if stable(host, mode) != (mode, started[1]):
                     raise RuntimeError("unexpected input server")
-                key_down.clear()
-                print(trace.read(), end="", flush=True)
                 try:
                     subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
                 finally:
-                    print(trace.read(), end="", flush=True)
                     if host == "browser":
-                        print("Safari DOM", document, "blur", lost_focus.is_set(),
-                              "keydown", key_down.is_set(), flush=True)
-                if stable(host, after or mode) != (after or mode, started[1]):
+                        print("Safari DOM", document, "blur", lost_focus.is_set(), flush=True)
+                final_mode = after or mode
+                if stable(host, final_mode) != (final_mode, started[1]):
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
 

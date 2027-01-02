@@ -12,17 +12,7 @@ static __weak KeyrillAlphaController *activeController;
 static KRRuntime *runtime;
 static BOOL (^preferencesUpdater)(NSDictionary *);
 
-#include <cstdio>
-#include <fcntl.h>
-#include <unistd.h>
-
 namespace {
-void fixtureMark(const char *stage, int value = 0) {
-  static int fd = open("/Volumes/My Shared Files/fixture/stages", O_WRONLY | O_APPEND | O_NOFOLLOW);
-  if (fd >= 0)
-    dprintf(fd, "%f %s %d\n", CFAbsoluteTimeGetCurrent(), stage, value);
-}
-
 
 // Marks a host callback for the whole entry, including exception unwinding, so vocabulary
 // adoption never runs inside one, even from a nested run loop serving another controller
@@ -268,9 +258,7 @@ static NSString *keyboardForMode(uint32_t mode) {
   if (activeController != self || !_modeConfirmed)
     return;
   @try {
-    fixtureMark("override", _mode);
     [sender overrideKeyboardWithKeyboardNamed:keyboardForMode(_mode)];
-    fixtureMark("returned");
   } @catch (NSException *) {
     [_session invalidate];
   }
@@ -348,7 +336,6 @@ static NSString *keyboardForMode(uint32_t mode) {
     [previous->_session interruptPendingEvent];
     [previous->_compatibility invalidate];
   }
-  fixtureMark("activate", _mode);
   activeController = self;
   ++_selectionGeneration;
   // Reentered from the finish below: drop authority and leave the rest to the outer activation
@@ -384,7 +371,6 @@ static NSString *keyboardForMode(uint32_t mode) {
 }
 
 - (void)deactivateServer:(id)sender {
-  fixtureMark("deactivate", _mode);
   if (!NSThread.isMainThread)
     return;
   CallbackScope scope;
@@ -399,7 +385,6 @@ static NSString *keyboardForMode(uint32_t mode) {
 }
 
 - (void)commitComposition:(id)sender {
-  fixtureMark("commit", _mode);
   CallbackScope scope;
   __attribute__((objc_precise_lifetime)) KeyrillAlphaController *retained = self;
   if (NSThread.isMainThread) {
@@ -450,7 +435,6 @@ static NSString *keyboardForMode(uint32_t mode) {
     mode = KR_RU;
   else if ([value isEqualToString:[KeyrillAlphaController inputModeForMode:KR_EN]])
     mode = KR_EN;
-  fixtureMark(activeController == self ? "mode-active" : "mode-inactive", mode);
   uint64_t context = [KRCompatibilitySession inputContextGeneration];
   uint64_t source = [KRCompatibilitySession inputSourceGeneration];
   // Only the echo of Keyrill's own request, with nothing but source changes since, keeps state
@@ -664,8 +648,6 @@ static NSString *keyboardForMode(uint32_t mode) {
 }
 
 - (BOOL)handleEvent:(NSEvent *)event client:(id)sender {
-  fixtureMark(activeController != self ? "inactive" : sender != _routedClient ? "different" : "event",
-              _mode);
   if (!NSThread.isMainThread || !_session || activeController != self || !sender ||
       sender != _routedClient)
     return NO;
@@ -738,7 +720,6 @@ static NSString *keyboardForMode(uint32_t mode) {
     // The mark stays owned while the mode switch is requested, so reversal survives the echo
     KRSession *session = _session;
     BOOL handled = [session handleEvent:&input client:sender];
-    fixtureMark(handled ? "handled" : "passed", session.inputStatus);
     if (session == _session && session.automaticSwitchMode)
       [self requestInputMode:session.automaticSwitchMode client:sender];
     return handled;

@@ -88,9 +88,8 @@ static int change(NSString *name, bool enable) {
 static bool selectFromMenu(NSString *title) {
   if (!AXIsProcessTrusted() || IsSecureEventInputEnabled())
     return false;
-  NSArray *agents =
-      [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.TextInputMenuAgent"];
-  std::fprintf(stderr, "input agents %lu\n", (unsigned long)agents.count);
+  NSString *bundle = @"com.apple.TextInputMenuAgent";
+  NSArray *agents = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle];
   if (agents.count != 1)
     return false;
   NSRunningApplication *agent = agents.firstObject;
@@ -99,13 +98,13 @@ static bool selectFromMenu(NSString *title) {
   if (!bar)
     return false;
   NSArray *items = attr(bar, kAXChildrenAttribute);
-  std::fprintf(stderr, "input menu items %lu\n", (unsigned long)items.count);
   if (items.count != 1 || ![attr(items.firstObject, kAXRoleAttribute) isEqual:@"AXMenuBarItem"])
     return false;
   id item = items.firstObject;
+  // The press can time out while the menu tracks input. Inspect the menu without
+  // pressing again. The caller verifies the selected mode and the actual document.
   AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, 0.4f);
   AXError opened = AXUIElementPerformAction((__bridge AXUIElementRef)item, kAXPressAction);
-  std::fprintf(stderr, "open input menu %d\n", (int)opened);
   if (opened != kAXErrorSuccess && opened != kAXErrorCannotComplete)
     return false;
   for (int attempt = 0; attempt < 30; ++attempt) {
@@ -116,10 +115,6 @@ static bool selectFromMenu(NSString *title) {
       id match = nil;
       for (id row in attr(menu, kAXChildrenAttribute)) {
         NSString *label = attr(row, kAXTitleAttribute);
-        if (attempt == 0 || attempt == 10) {
-          bool known = [label hasPrefix:@"Keyrill"] || [label hasPrefix:parent];
-          std::fprintf(stderr, "row %s\n", known ? label.UTF8String : "other");
-        }
         if ([attr(row, kAXRoleAttribute) isEqual:@"AXMenuItem"] && [label isEqual:title]) {
           if (match)
             return false;
@@ -128,7 +123,6 @@ static bool selectFromMenu(NSString *title) {
       }
       if (match && !IsSecureEventInputEnabled()) {
         AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXPressAction);
-        std::fprintf(stderr, "select input mode %d\n", (int)result);
         return result == kAXErrorSuccess || result == kAXErrorCannotComplete;
       }
     }
@@ -216,8 +210,14 @@ int main(int argc, const char **argv) {
       return change(parent, true) != 0;
     if ([operation isEqual:@"modes"])
       return change(en, true) || change(ru, true);
-    if ([operation isEqual:@"menu-EN"] || [operation isEqual:@"menu-RU"])
-      return !selectFromMenu([operation isEqual:@"menu-EN"] ? @"Keyrill EN" : @"Keyrill RU");
+    if ([operation isEqual:@"menu-EN"] || [operation isEqual:@"menu-RU"]) {
+      NSString *title = [operation isEqual:@"menu-EN"] ? @"Keyrill EN" : @"Keyrill RU";
+      if (!selectFromMenu(title)) {
+        std::fprintf(stderr, "cannot select %s from the input menu\n", title.UTF8String);
+        return 6;
+      }
+      return 0;
+    }
     if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
       return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
