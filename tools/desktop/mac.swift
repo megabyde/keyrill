@@ -92,9 +92,9 @@ case "late-reversal":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix
-case "finish":
+case "switch":
     guard matches(target, prefix + " ") else { exit(4) }
-    key(CGKeyCode(kVK_RightArrow))
+    key(CGKeyCode(kVK_Space), [.maskControl])
     expected = prefix + " "
 case "refocus":
     expected = prefix + " "
