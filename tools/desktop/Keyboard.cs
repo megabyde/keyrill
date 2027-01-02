@@ -114,6 +114,7 @@ public static class Keyboard {
             throw new InvalidOperationException("Focus lost or incomplete key batch");
     }
 
+    public static void Shift(Process editor) { Chord(editor, 0x2a); }
     public static void NextProfile(Process editor) { Chord(editor, 0x5b, 0x39); }
     public static void Reverse(Process editor) { Chord(editor, 0x1d, 0x38, 0x2c); }
     public static void Correct(Process editor, ushort seed) {

@@ -88,11 +88,28 @@ if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Sett
 $notepad = $false
 Stage 'editor'
 if ($Hosted) {
-    $editor = Start-Process .\KeyrillProofEditor.exe -ArgumentList '--select-english' -PassThru -RedirectStandardError activation.txt
-    Wait-Until {
-        $editor.Refresh()
-        if ($editor.HasExited) { throw 'Editor exited during English profile activation' }
-        $editor.MainWindowHandle -ne 0
+    # The runner shell has installer rights. Exercise TSF with the interactive user's
+    # limited token, as in the Hyper-V guest. Keep the independent inspector outside it.
+    if (Get-Process KeyrillProofEditor -ErrorAction SilentlyContinue) {
+        throw 'Unexpected editor left open'
+    }
+    $name = "Keyrill-$([guid]::NewGuid())"
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\KeyrillProofEditor.exe" -Argument '--select-english'
+    $null = Register-ScheduledTask -TaskName $name -Action $action -Principal $principal
+    try {
+        Start-ScheduledTask -TaskName $name
+        Wait-Until {
+            $candidate = Get-Process KeyrillProofEditor -ErrorAction SilentlyContinue
+            $candidate -and $candidate.MainWindowHandle -ne 0
+        }
+        $editor = Get-Process KeyrillProofEditor
+        if ($editor.Path -ne "$PSScriptRoot\KeyrillProofEditor.exe" -or
+            $editor.SessionId -ne (Get-Process -Id $PID).SessionId) { throw 'Wrong editor identity' }
+    } catch {
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+        throw
     }
     [void][Keyboard]::SetForegroundWindow($editor.MainWindowHandle)
 } else {
@@ -101,9 +118,10 @@ if ($Hosted) {
 Wait-Until { [Keyboard]::Focused($editor) }
 Stage 'english'
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
-    if ($Hosted -and ($attempt -eq 1 -or $editor.HasExited)) {
-        Get-Content activation.txt
-        if ($editor.HasExited) { throw 'Profile activation or readback failed' }
+    if ($editor.HasExited) { throw 'Editor exited during profile activation or readback' }
+    if ($Hosted -and $attempt -eq 2 -and (Inspect empty)) {
+        # Some providers are loaded lazily. A lone Shift must leave the document empty.
+        [Keyboard]::Shift($editor)
     }
     $status = & .\KeyrillProofInspect.exe $editor.Id service
     if ($LASTEXITCODE -eq 0) { Write-Host (($status -split '; ')[0..8] -join '; ') }
@@ -135,6 +153,7 @@ Assert-Document model-reversed
 
 # Use a fresh packaged Notepad process, never a restored user document.
 Write-Host 'Passed model correction and reversal in RichEdit'
+if ($Hosted) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
 Stage 'notepad'
 $package = Get-AppxPackage -Name Microsoft.WindowsNotepad
 if ($package.Architecture -ne 'X64' -or
