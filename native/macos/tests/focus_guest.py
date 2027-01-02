@@ -186,9 +186,12 @@ def main():
                     check(host, "EN", case)
                 check(host, "EN", "separator")
             output(probe, "RU")
-            for host in ("browser", "editor"):
+            stable("browser", "RU")
+            for host in ("editor", "browser"):
                 if host == "editor":
                     output("open", "-b", "com.apple.TextEdit", doc)
+                else:
+                    output("open", "-b", "com.apple.Safari")
                 for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
                     check(host, "RU", case)
             return 0
