@@ -71,7 +71,17 @@ if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Sett
 
 $notepad = $false
 Stage 'editor'
-$editor = Open-Window .\KeyrillProofEditor.exe
+if ($Hosted) {
+    $editor = Start-Process .\KeyrillProofEditor.exe -ArgumentList '--select-english' -PassThru
+    Wait-Until {
+        $editor.Refresh()
+        if ($editor.HasExited) { throw 'Editor exited during English profile activation' }
+        $editor.MainWindowHandle -ne 0
+    }
+    [void][Keyboard]::SetForegroundWindow($editor.MainWindowHandle)
+} else {
+    $editor = Open-Window .\KeyrillProofEditor.exe
+}
 Wait-Until { [Keyboard]::Focused($editor) }
 Stage 'english'
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
@@ -80,7 +90,7 @@ for ($attempt = 0; $attempt -lt 12; $attempt++) {
     if ($LASTEXITCODE -eq 0 -and ($status -join " ") -match 'state=Available;' -and
         $status -match '; mode=1;' -and $status -match '; active=1; stopped=0;') { break }
     if ($attempt -eq 11) { throw "No English profile" }
-    [Keyboard]::NextProfile($editor)
+    if (!$Hosted) { [Keyboard]::NextProfile($editor) }
     Start-Sleep -Milliseconds 1200
     Wait-Until { [Keyboard]::Focused($editor) }
 }

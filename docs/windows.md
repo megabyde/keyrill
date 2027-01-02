@@ -1243,6 +1243,12 @@ blocked. Do not fake a client ID, direct-call the key sink or substitute an inpu
 proof editor before disabling the profiles for the test account. Follow the package guide for
 machine removal. For generated input in a fresh guest, see [desktop tests](testing.md).
 
+In the hosted experiment, `KeyrillProofEditor.exe --select-english` requests the enabled English
+profile on its own TSF thread after focusing field A. The request uses zero activation flags. It
+cannot enable a profile or change another process's input source. The external inspector must
+observe the English service and a ready model before the driver types. Launching the editor without
+arguments still leaves source selection to the user.
+
 ## Physical acceptance still required
 
 Use only public synthetic fixture strings. Start with both writable documents empty, focus A, select

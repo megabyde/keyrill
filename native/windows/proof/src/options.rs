@@ -3,10 +3,12 @@ use crate::field::PublicCase;
 use crate::public_fixture::Fixture;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// The four established proof-editor startup modes.
+/// Proof-editor startup modes.
 pub enum FixtureMode {
     /// Ordinary four-field proof editor.
     Normal,
+    /// Select the enabled English profile on the editor thread for a generated-input test.
+    SelectEnglish,
     /// Verify SES_CTFNOLOCK on field A and publish the denial setup row.
     DenyTsfLocks,
     /// Retain owned-mark evidence through native shutdown.
@@ -24,6 +26,7 @@ impl FixtureMode {
             .as_slice()
         {
             [] => Some(Self::Normal),
+            ["--select-english"] => Some(Self::SelectEnglish),
             ["--deny-tsf-locks"] => Some(Self::DenyTsfLocks),
             ["--prove-owned-shutdown"] => Some(Self::ProveOwnedShutdown),
             ["--prove-owned-en-to-ru"] => Some(Self::ProveOwnedEnToRu),
@@ -282,6 +285,7 @@ mod tests {
     fn editor_mode_arguments() {
         assert_eq!(FixtureMode::parse(&[]), Some(FixtureMode::Normal));
         for (flag, mode) in [
+            ("--select-english", FixtureMode::SelectEnglish),
             ("--deny-tsf-locks", FixtureMode::DenyTsfLocks),
             ("--prove-owned-shutdown", FixtureMode::ProveOwnedShutdown),
             ("--prove-owned-en-to-ru", FixtureMode::ProveOwnedEnToRu),
