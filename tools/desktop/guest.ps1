@@ -196,6 +196,48 @@ Assert-Document corrected-b 102
 [Keyboard]::PreviousField($editor)
 Assert-Document returned-a
 
+# Identical text at Space, different intent. Check both fields throughout.
+[Keyboard]::Space($editor)
+Assert-Document commands
+[Keyboard]::FirstHalf($editor)
+[Keyboard]::SecondHalf($editor)
+Assert-Document typed
+[Keyboard]::Manual($editor)
+Assert-Document converted
+[Keyboard]::Reverse($editor)
+Assert-Document typed
+[Keyboard]::Space($editor)
+Assert-Document kept
+
+[Keyboard]::Typo($editor)
+Assert-Document typo
+[Keyboard]::Erase($editor)
+Assert-Document shortened
+[Keyboard]::LastLetter($editor)
+Assert-Document repaired
+[Keyboard]::Space($editor)
+Assert-Document corrected
+[Keyboard]::Escape($editor)
+Assert-Document escaped
+[Keyboard]::Reverse($editor)
+Assert-Document escaped
+
+# The word interrupted by Tab must stay literal. The next whole word must convert.
+[Keyboard]::FirstHalf($editor)
+Assert-Document split-a
+[Keyboard]::NextField($editor)
+Assert-Document split-b 102
+[Keyboard]::CorrectSecond($editor)
+Assert-Document split-corrected-b 102
+[Keyboard]::PreviousField($editor)
+Assert-Document split-returned
+[Keyboard]::SecondHalf($editor)
+Assert-Document split-word
+[Keyboard]::Space($editor)
+Assert-Document split-literal
+[Keyboard]::Correct($editor, $Seed)
+Assert-Document split-next
+
 # Use a fresh packaged Notepad process, never a restored user document.
 Write-Host 'Passed model correction and reversal in RichEdit'
 if ($Hosted) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }

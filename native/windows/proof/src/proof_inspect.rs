@@ -386,6 +386,7 @@ pub fn parse_runtime(text: &str) -> Option<[u32; 12]> {
     (format_runtime(&result) == text).then_some(result)
 }
 fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
+    const SECOND: &str = "список список ";
     match name {
         "partial" => return Some(("cgbcjr x", "")),
         "literal-burst" => return Some(("cgbcjr cgbcjr x", "")),
@@ -393,6 +394,22 @@ fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
         "boundary-only" => return Some(("cgbcjr список ", "")),
         "continued" | "field-b" => return Some(("cgbcjr список x", "")),
         "corrected-b" | "returned-a" => return Some(("cgbcjr список x", "список ")),
+        "commands" => return Some(("cgbcjr список x ", "список ")),
+        "typed" => return Some(("cgbcjr список x cgbcjr", "список ")),
+        "converted" => return Some(("cgbcjr список x список", "список ")),
+        "kept" => return Some(("cgbcjr список x cgbcjr ", "список ")),
+        "typo" => return Some(("cgbcjr список x cgbcjr cgbcjj", "список ")),
+        "shortened" => return Some(("cgbcjr список x cgbcjr cgbcj", "список ")),
+        "repaired" => return Some(("cgbcjr список x cgbcjr cgbcjr", "список ")),
+        "corrected" => return Some(("cgbcjr список x cgbcjr список ", "список ")),
+        "escaped" => return Some(("cgbcjr список x cgbcjr cgbcjr ", "список ")),
+        "split-a" | "split-b" => return Some(("cgbcjr список x cgbcjr cgbcjr cgb", "список ")),
+        "split-corrected-b" | "split-returned" => {
+            return Some(("cgbcjr список x cgbcjr cgbcjr cgb", SECOND));
+        }
+        "split-word" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr", SECOND)),
+        "split-literal" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr ", SECOND)),
+        "split-next" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr список ", SECOND)),
         _ => {}
     }
     Some((
@@ -469,7 +486,10 @@ pub fn inspect_proof(arguments: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let success = if let Some((a, b)) = expected {
-        let second = matches!(name, "field-b" | "corrected-b");
+        let second = matches!(
+            name,
+            "field-b" | "corrected-b" | "split-b" | "split-corrected-b"
+        );
         reader.check_edit(101, a, !second) && reader.check_edit(102, b, second)
     } else {
         match name {
@@ -532,6 +552,22 @@ mod tests {
             "field-b",
             "corrected-b",
             "returned-a",
+            "commands",
+            "typed",
+            "converted",
+            "kept",
+            "typo",
+            "shortened",
+            "repaired",
+            "corrected",
+            "escaped",
+            "split-a",
+            "split-b",
+            "split-corrected-b",
+            "split-returned",
+            "split-word",
+            "split-literal",
+            "split-next",
             "vocabulary",
         ] {
             assert!(expected_case(name).is_some());

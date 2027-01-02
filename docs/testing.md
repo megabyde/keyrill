@@ -94,6 +94,19 @@ check the text and caret independently. Losing focus during either switch fails 
 On Windows the driver uses Tab to move to the second RichEdit field, corrects a word there and
 returns with Shift+Tab. The inspector checks both fields and the caret in the active field.
 
+The same letters before Space can give different results. In TextEdit and Safari the test uses
+`ghbdtn` (`привет`). In RichEdit it uses `cgbcjr` (`список`).
+
+1. Convert the word manually with Control+Option+K on macOS or Ctrl+Alt+K on Windows. Reverse it
+   with the corresponding Z command. Space must leave the word as typed.
+1. Repeat the penultimate letter instead of typing the last one. Press Backspace and type the right
+   letter. Space must correct the word. Escape must restore the original with one trailing space. A
+   subsequent reversal must leave the field unchanged.
+1. Type the first three letters, move to another field and correct a full word there. Return to the
+   first field and finish the word. It must stay literal. Type it again without interruption and
+   check that it converts. This tests application changes between Safari and TextEdit and Tab and
+   Shift+Tab between RichEdit fields.
+
 The Windows test checks literal input in RichEdit before installing Keyrill. The proof editor's
 embedded manifest resolves the service to `KeyrillTsf.dll` next to the executable. After
 registration, the smoke test checks that activation fails without the adjacent DLL and succeeds with

@@ -65,6 +65,10 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], rapid: Bool = false) {
 let word = [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space]
 let initial = FileManager.default.fileExists(atPath: share + "automatic") ? "привет" : "ghbdtn привет x"
 let prefix = args[3].hasPrefix("resume-") ? initial + " цщкдв" : initial
+// Both clients have just reversed two Russian words. Keep that entire prefix.
+let commands = initial + " цщкдв цщкдв "
+let kept = commands + "ghbdtn "
+let escaped = kept + "ghbdtn "
 let expected: String
 switch args[3] {
 case "correction":
@@ -127,6 +131,71 @@ case "ru-reversal", "resume-ru-reversal":
     guard matches(target, prefix + " world ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix + " цщкдв "
+case "typed":
+    guard matches(target, commands) else { exit(4) }
+    for code in word.dropLast() { key(CGKeyCode(code)) }
+    expected = commands + "ghbdtn"
+case "converted":
+    guard matches(target, commands + "ghbdtn") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_K), [.maskControl, .maskAlternate])
+    expected = commands + "привет"
+case "undo-manual":
+    guard matches(target, commands + "привет") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
+    expected = commands + "ghbdtn"
+case "kept":
+    guard matches(target, commands + "ghbdtn") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
+    expected = kept
+case "typo":
+    guard matches(target, kept) else { exit(4) }
+    for code in word.dropLast(2) { key(CGKeyCode(code)) }
+    key(CGKeyCode(kVK_ANSI_T))
+    expected = kept + "ghbdtt"
+case "shortened":
+    guard matches(target, kept + "ghbdtt") else { exit(4) }
+    key(CGKeyCode(kVK_Delete))
+    expected = kept + "ghbdt"
+case "repaired":
+    guard matches(target, kept + "ghbdt") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_N))
+    expected = kept + "ghbdtn"
+case "corrected":
+    guard matches(target, kept + "ghbdtn") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
+    expected = kept + "привет "
+case "escaped":
+    guard matches(target, kept + "привет ") else { exit(4) }
+    key(CGKeyCode(kVK_Escape))
+    expected = escaped
+case "late-after-escape":
+    guard matches(target, escaped) else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
+    expected = escaped
+case "split-start":
+    guard matches(target, escaped) else { exit(4) }
+    for code in word.prefix(3) { key(CGKeyCode(code)) }
+    expected = escaped + "ghb"
+case "split-other":
+    guard matches(target, escaped) else { exit(4) }
+    for code in word { key(CGKeyCode(code)) }
+    expected = escaped + "привет "
+case "split-returned":
+    expected = escaped + "ghb"
+case "split-word":
+    guard matches(target, escaped + "ghb") else { exit(4) }
+    for code in word.dropFirst(3).dropLast() { key(CGKeyCode(code)) }
+    expected = escaped + "ghbdtn"
+case "split-literal":
+    guard matches(target, escaped + "ghbdtn") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
+    expected = escaped + "ghbdtn "
+case "split-next":
+    guard matches(target, escaped + "ghbdtn ") else { exit(4) }
+    for code in word { key(CGKeyCode(code)) }
+    expected = escaped + "ghbdtn привет "
+case "split-other-restored":
+    expected = escaped + "привет "
 default: exit(2)
 }
 
