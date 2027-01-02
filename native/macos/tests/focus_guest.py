@@ -176,6 +176,8 @@ def main():
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
             output("defaults", "write", domain, "AutomaticInputSourceSwitchingEnabled",
                    "-bool", "false")
+        stages = root / "stages"
+        stages.touch()
         output(probe, "register")
         output(probe, "enable")
         # System Settings can still be waiting for confirmation after TISEnableInputSource returns.
@@ -212,9 +214,13 @@ def main():
                 if stable(host, mode) != expected:
                     raise RuntimeError("unexpected input server")
                 key_down.clear()
+                print(stages.read_text(), end="", flush=True)
+                stages.write_text("")
                 try:
                     subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
                 finally:
+                    print(stages.read_text(), end="", flush=True)
+                    stages.write_text("")
                     if host == "browser":
                         print("Safari DOM", document, "blur", lost_focus.is_set(),
                               "keydown", key_down.is_set(), flush=True)
