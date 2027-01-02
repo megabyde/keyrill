@@ -1,12 +1,17 @@
-name: Hosted desktop experiment
+name: Hosted desktop
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
 permissions:
   contents: read
 jobs:
   mac:
-    if: github.repository == 'megabyde/keyrill' && github.event.number == 53 && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.repository == 'megabyde/keyrill' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.event.number == 53 &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -44,7 +49,11 @@ jobs:
           printf 0 > "$root/timing"
           python3 -u "$root/focus_guest.py" "$token"
   windows:
-    if: github.repository == 'megabyde/keyrill' && github.event.number == 53 && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.repository == 'megabyde/keyrill' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' && github.event.number == 53 &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -63,6 +72,7 @@ jobs:
             Set-WinUserLanguageList $languages -Force
           }
       - name: Build production package and independent observers
+        id: build
         shell: bash
         run: |
           set -eo pipefail
@@ -72,8 +82,8 @@ jobs:
           cargo xtask windows package-build --arch all
           cargo xtask windows package --candidate target/desktop/candidate
           cargo xtask windows package-verify --candidate target/desktop/candidate
-          cargo build --release --locked -p keyrill-windows-proof --bin KeyrillProofEditor --bin KeyrillProofInspect --bin KeyrillHostInspect
-          cp target/release/Keyrill{ProofEditor,ProofInspect,HostInspect}.exe tools/desktop/{Keyboard.cs,guest.ps1} target/desktop/
+          cargo build --release --locked -p keyrill-windows-proof --bin KeyrillProofEditor --bin KeyrillProofInspect --bin KeyrillHostInspect --bin KeyrillDllSmoke
+          cp target/release/Keyrill{ProofEditor,ProofInspect,HostInspect,DllSmoke}.exe tools/desktop/{Keyboard.cs,guest.ps1} target/desktop/
       - name: Check native keyboard delivery without Keyrill
         shell: powershell
         run: |
@@ -95,7 +105,7 @@ jobs:
             if (!$editor.HasExited) { $null = $editor.CloseMainWindow() }
           }
       - name: Install, activate and check RichEdit and Notepad
-        if: "!cancelled() && hashFiles('target/desktop/candidate/package.json') != ''"
+        if: "!cancelled() && steps.build.outcome == 'success'"
         timeout-minutes: 5
         shell: powershell
         env:
@@ -116,6 +126,10 @@ jobs:
           }
           & .\candidate\x64\KeyrillSetup.exe install --scope machine (Resolve-Path candidate).Path
           if ($LASTEXITCODE) { throw "Setup failed ($LASTEXITCODE)" }
-          # The proof editor's embedded activation context binds the adjacent production DLL.
+          # Registration alone cannot satisfy the proof editor's activation manifest.
+          & .\KeyrillDllSmoke.exe missing
+          if ($LASTEXITCODE) { throw 'COM unexpectedly activated without the adjacent DLL' }
           Copy-Item .\candidate\x64\KeyrillTsf.dll .
+          & .\KeyrillDllSmoke.exe activate
+          if ($LASTEXITCODE) { throw 'COM failed to activate the adjacent production DLL' }
           .\guest.ps1 -Hosted

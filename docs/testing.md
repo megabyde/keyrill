@@ -68,7 +68,23 @@ that field as focused. The test sends no keystrokes and never reads the address.
 
 ### Desktop tests with generated input
 
-Run these tests only on dedicated hosts with trusted builds. Each command creates a new guest,
+#### GitHub-hosted runners
+
+Once the workflow is on main, open **Actions** → **Hosted desktop** → **Run workflow**, select
+`main` and run it. The two jobs use the disposable GitHub VMs directly. They require neither
+self-hosted runners nor the `KEYRILL_DESKTOP` variable. Automatic runs are limited to PR #53.
+
+On macOS the test uses TextEdit and Safari. On Windows it checks literal input in RichEdit before
+installing Keyrill. The proof editor's embedded manifest resolves the service to `KeyrillTsf.dll`
+next to the executable. After registration, the smoke test checks that activation fails without the
+adjacent DLL and succeeds with it. The driver checks the loaded module path and compares the file
+hash with the x64 package before testing correction and reversal. A runner without a supported
+Notepad package reports that case as untested. A successful RichEdit run does not establish Notepad
+compatibility.
+
+#### Local virtual machines
+
+Use dedicated hosts with trusted builds for the commands below. Each command creates a new guest,
 enables automatic correction, disables automatic source switching and selects Keyrill English. A
 failed setup or an unsupported application fails the run. No test changes the input method on the
 host.

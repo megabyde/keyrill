@@ -1,11 +1,13 @@
 param([guid]$Token, [uint16]$Seed, [switch]$Hosted)
 $ErrorActionPreference = 'Stop'
 if ($Hosted) {
+    $experiment = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_REF -eq 'refs/pull/53/merge'
+    $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/main'
     if ($env:RUNNER_KIND -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
-        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or $env:GITHUB_REF -ne 'refs/pull/53/merge' -or
+        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or !($experiment -or $manual) -or
         $PSScriptRoot -ne "$env:GITHUB_WORKSPACE\target\desktop" -or
         ![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
-        throw 'Requires an interactive GitHub-hosted Windows desktop for PR 53'
+        throw 'Requires an interactive GitHub-hosted Windows desktop for PR 53 or a manual main run'
     }
 } elseif ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
     (Get-CimInstance Win32_ComputerSystem).Model -ne 'Virtual Machine' -or
