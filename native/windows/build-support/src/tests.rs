@@ -53,6 +53,7 @@ fn source_path_classification_matches_the_enumerated_release_closure() {
     let inputs = [
         "Cargo.lock",
         "rust-toolchain.toml",
+        "tools/desktop/history.rs",
         "native/windows/setup/build.rs",
         "native/windows/setup/setup.manifest",
         "native/windows/setup/src/space и name.rs",
@@ -165,6 +166,13 @@ fn tooling_is_hashed_and_generated_directories_are_excluded() {
     assert_eq!(fixture.identity(), before);
     fixture.write("tools/xtask/src/main.rs", b"changed tool");
     assert_ne!(fixture.identity(), before);
+    // KeyrillProofInspect compiles the shared desktop oracle from outside native/windows.
+    fixture.write("tools/desktop/history.rs", b"original");
+    let before = fixture.identity();
+    fixture.write("tools/desktop/history.rs", b"changed history");
+    let after = fixture.identity();
+    assert_ne!(after.source, before.source);
+    assert_ne!(after.production, before.production);
 }
 
 #[test]

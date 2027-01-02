@@ -196,6 +196,38 @@ case "split-next":
     expected = escaped + "ghbdtn привет "
 case "split-other-restored":
     expected = escaped + "привет "
+case let name where name.hasPrefix("history-"):
+    guard let index = Int(name.dropFirst(8)), index >= 0,
+          let plan = try? String(contentsOfFile: share + "history.tsv", encoding: .utf8)
+    else { exit(2) }
+    let rows = plan.split(separator: "\n").dropFirst().map { $0.split(separator: "\t") }
+    let fieldIndex = args[2] == "editor" ? 0 : 1
+    guard rows.indices.contains(index), rows[index].count == 4,
+          rows[index][0] == String(fieldIndex) else { exit(2) }
+    func snapshot(_ i: Int) -> String {
+        let base = escaped + (fieldIndex == 0 ? "привет " : "ghbdtn привет ")
+        if i < 0 { return base }
+        guard rows[i].count == 4, rows[i][2 + fieldIndex].first == ":" else { exit(2) }
+        return base + String(rows[i][2 + fieldIndex].dropFirst())
+    }
+    guard matches(target, snapshot(index - 1)) else { exit(4) }
+    expected = snapshot(index)
+    // The guest has already switched apps for @. It still needs a readback.
+    let batch = rows[index][1]
+    if batch != "@" {
+        let codes: [Character: Int] = [
+            "c": kVK_ANSI_C, "g": kVK_ANSI_G, "b": kVK_ANSI_B, "j": kVK_ANSI_J,
+            "r": kVK_ANSI_R, "x": kVK_ANSI_X, "h": kVK_ANSI_H, "e": kVK_ANSI_E,
+            "l": kVK_ANSI_L, "o": kVK_ANSI_O, "_": kVK_Space, "-": kVK_Delete,
+            "<": kVK_LeftArrow, ">": kVK_RightArrow, "E": kVK_Escape,
+            "K": kVK_ANSI_K, "Z": kVK_ANSI_Z,
+        ]
+        guard (1...12).contains(batch.count), batch.allSatisfy({ codes[$0] != nil })
+        else { exit(2) }
+        for token in batch {
+            key(CGKeyCode(codes[token]!), token == "K" || token == "Z" ? [.maskControl, .maskAlternate] : [])
+        }
+    }
 default: exit(2)
 }
 

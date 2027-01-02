@@ -2,6 +2,8 @@
 #[cfg(test)]
 #[path = "proof_denial_tests.rs"]
 mod denial_tests;
+#[path = "../../../../tools/desktop/history.rs"]
+mod history;
 use crate::diagnostics::{Publication, comparable, format_runtime};
 use crate::editor::{Apartment, DENIAL_STATUS, FIXTURE_CLASS};
 use crate::native::Target;
@@ -433,6 +435,21 @@ fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
     ))
 }
 
+// Reconstruct a named public case locally. The caller cannot supply expected text.
+fn history_case(name: &str) -> Option<history::Step> {
+    let (seed, index) = name.strip_prefix("history-")?.split_once('-')?;
+    let seed: u16 = seed.parse().ok()?;
+    let index: usize = index.parse().ok()?;
+    if name != format!("history-{seed}-{index}") {
+        return None;
+    }
+    let mut step = history::generate(seed).into_iter().nth(index)?;
+    let (a, b) = expected_case("split-next")?;
+    step.documents[0].insert_str(0, a);
+    step.documents[1].insert_str(0, b);
+    Some(step)
+}
+
 #[cfg(test)]
 pub(crate) fn check_owned_fixture(root: HWND, expected: &str) -> bool {
     let Ok(target) =
@@ -462,7 +479,9 @@ pub fn inspect_proof(arguments: &[String]) -> ExitCode {
     };
     let name = arguments[1].as_str();
     let expected = expected_case(name);
+    let generated = history_case(name);
     if expected.is_none()
+        && generated.is_none()
         && ![
             "routing",
             "service",
@@ -485,7 +504,10 @@ pub fn inspect_proof(arguments: &[String]) -> ExitCode {
     let Some(reader) = Reader::open(&target) else {
         return ExitCode::from(2);
     };
-    let success = if let Some((a, b)) = expected {
+    let success = if let Some(step) = generated {
+        reader.check_edit(101, &step.documents[0], step.field == 0)
+            && reader.check_edit(102, &step.documents[1], step.field == 1)
+    } else if let Some((a, b)) = expected {
         let second = matches!(
             name,
             "field-b" | "corrected-b" | "split-b" | "split-corrected-b"
@@ -531,6 +553,23 @@ pub fn inspect_proof(arguments: &[String]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_canonical_generated_cases() {
+        let (a, b) = expected_case("split-next").unwrap();
+        let step = history_case("history-65535-0").unwrap();
+        assert!(step.documents[0].starts_with(a));
+        assert!(step.documents[1].starts_with(b));
+        for invalid in [
+            "history-65536-0",
+            "history-01-0",
+            "history-1-+1",
+            "history-1-30",
+            "history-1-text",
+        ] {
+            assert!(history_case(invalid).is_none());
+        }
+    }
+
     #[test]
     fn proof_public_cases_and_runtime_text_are_canonical() {
         for name in [

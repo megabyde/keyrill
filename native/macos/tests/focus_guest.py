@@ -1,6 +1,9 @@
 """Guest half of the TextEdit and Safari source persistence test."""
 
 import hashlib
+import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +19,31 @@ focused = threading.Event()
 lost_focus = threading.Event()
 document = "unknown"
 automatic = (root / "automatic").exists()
+history_states = {}
+
+
+def read_history():
+    rows = (root / "history.tsv").read_text(encoding="utf-8").splitlines()
+    seed, count = map(int, rows[0].split("\t"))
+    if not (0 <= seed <= 65535 and 26 <= count <= 30 and len(rows) == count + 1):
+        raise RuntimeError("incomplete history")
+    print(f"history_seed={seed} steps={count}", flush=True)
+    steps = []
+    field = 0
+    for i, row in enumerate(rows[1:]):
+        target, keys, a, b = row.split("\t")
+        if keys == "@":
+            field ^= 1
+        elif not re.fullmatch(r"[cgbjrxheloKZE_<>-]{1,12}", keys):
+            raise RuntimeError("invalid history keys")
+        if target != str(field) or not all(
+            re.fullmatch(r":[a-zа-я ]{0,128}", doc) for doc in (a, b)
+        ):
+            raise RuntimeError("invalid history state")
+        # A reversal can return to a previous DOM state. Give it the same public ID.
+        state = history_states.setdefault(b[1:], f"history-{i}") if b[1:] else "split-next"
+        steps.append((field, keys == "@", state))
+    return seed, steps
 
 
 def output(*args):
@@ -71,6 +99,9 @@ const cases = new Map([
     [escaped + 'ghbdtn ', 'split-literal'],
     [escaped + 'ghbdtn привет ', 'split-next'],
 ]);
+for (const [suffix, id] of HISTORY_STATES) {
+    cases.set(escaped + 'ghbdtn привет ' + suffix, id);
+}
 let last;
 function observe() {
     const end = field.value.length;
@@ -87,7 +118,9 @@ field.focus();
 signal();
 </script>"""
             prefix = "привет " if automatic else "ghbdtn привет x "
-            body = body.replace("FIXTURE_PREFIX", prefix).encode()
+            body = body.replace("FIXTURE_PREFIX", prefix).replace(
+                "HISTORY_STATES", json.dumps(list(history_states.items()))
+            ).encode()
         elif self.path == "/focus":
             focused.set()
         elif self.path == "/blur":
@@ -102,7 +135,7 @@ signal();
             "/state/shortened", "/state/repaired", "/state/corrected", "/state/escaped",
             "/state/split-start", "/state/split-word", "/state/split-literal", "/state/split-next",
             "/state/selection", "/state/other",
-        }:
+        } or self.path in {"/state/" + value for value in history_states.values()}:
             document = self.path.split("/")[-1]
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
@@ -166,6 +199,9 @@ def main():
         )
     ):
         raise RuntimeError("requires a clean guest")
+    history = read_history() if "KEYRILL_HISTORY" in os.environ else None
+    if history and (automatic or not (root / "desktop").exists()):
+        raise RuntimeError("history requires the manual desktop job")
     print(output("sw_vers"), flush=True)
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Page) as server:
         archive = root / "KeyrillAlpha.zip"
@@ -326,6 +362,19 @@ def main():
             check("browser", "EN", "split-next", dom="split-next")
             output("open", "-b", "com.apple.TextEdit", doc)
             check("editor", "EN", "split-other-restored")
+            if history:
+                seed, steps = history
+                for i, (field, switch, state) in enumerate(steps):
+                    host = "browser" if field else "editor"
+                    if switch:
+                        if field:
+                            output("open", "-b", "com.apple.Safari")
+                            stable("browser", "EN")
+                            lost_focus.clear()
+                        else:
+                            output("open", "-b", "com.apple.TextEdit", doc)
+                    check(host, "EN", f"history-{i}", dom=state if field else None)
+                print(f"Passed history_seed={seed} steps={len(steps)}", flush=True)
             return 0
         failures = 0
         for field in ("browser", "address"):
