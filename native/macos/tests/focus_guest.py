@@ -165,15 +165,12 @@ def main():
                 time.sleep(0.25)
             else:
                 raise RuntimeError("desktop not ready")
+        # Wait for a responsive desktop and a focused text field before opening Keyboard settings.
         threading.Thread(target=server.serve_forever, daemon=True).start()
-
-        def launch_browser():
-            output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
-            stable("browser", timeout=45)
-
+        output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
+        # Cold Safari launch can take most of the normal focus timeout.
+        stable("browser", timeout=45)
         desktop = root / "desktop"
-        if not desktop.exists():
-            launch_browser()
         if desktop.exists():
             domain = "org.keyrill.inputmethod.alpha"
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
@@ -199,12 +196,8 @@ def main():
         # Fresh registrations can require another login for automatic launch. Start the
         # server in the background so this test measures focus changes in one login.
         output("open", "-g", app)
-        if desktop.exists():
-            # Both typing clients should see the registered modes from launch.
-            launch_browser()
-        else:
-            output("open", "-b", "com.apple.Safari")
-            stable("browser")
+        output("open", "-b", "com.apple.Safari")
+        stable("browser")
         output(probe, "EN")
         started = stable("browser", "EN")
         doc = Path(tmp) / "Keyrill.txt"
@@ -235,19 +228,29 @@ def main():
                 for case in ("correction", "reversal", "partial", "erase", "burst", "late-reversal"):
                     check(host, "EN", case)
                 check(host, "EN", "separator")
+            # Use the same in-place transition in both clients.
+            russian = ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            check("editor", "EN", "finish")
+            output(probe, "RU")
+            for case in russian:
+                check("editor", "RU", case)
+            output(probe, "EN")
+            check("editor", "EN", "restored")
+            output("open", "-b", "com.apple.Safari")
+            check("browser", "EN", "refocus")
             if document != "separator":
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
             check("browser", "EN", "finish")
             output(probe, "RU")
-            for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
+            for case in russian:
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
                 if lost_focus.is_set() or document != expected:
                     raise RuntimeError("Safari focus or DOM mismatch")
             output("open", "-b", "com.apple.TextEdit", doc)
-            for case in ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal"):
-                check("editor", "RU", case)
+            check("editor", "RU", "restored")
             output("open", "-b", "com.apple.Safari")
             check("browser", "RU", "restored")
             return 0
