@@ -80,6 +80,9 @@ and the caret unchanged. In TextEdit and Safari the driver selects Keyrill RU fr
 menu without leaving the field. The first W must produce `ц` before the driver types the rest of the
 word. After Space, `цщкдв ` must become `world `. Reversing the correction must restore `цщкдв `.
 
+With RU still selected, the driver returns to each application and repeats the first letter, word,
+correction and reversal checks.
+
 The guest selects the mode from the menu because `TISSelectInputSource` in a separate process could
 report success and leave the first W in the field as `w` even when the selected mode was RU.
 

@@ -63,7 +63,8 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], rapid: Bool = false) {
 }
 
 let word = [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space]
-let prefix = FileManager.default.fileExists(atPath: share + "automatic") ? "привет" : "ghbdtn привет x"
+let initial = FileManager.default.fileExists(atPath: share + "automatic") ? "привет" : "ghbdtn привет x"
+let prefix = args[3].hasPrefix("resume-") ? initial + " цщкдв" : initial
 let expected: String
 switch args[3] {
 case "correction":
@@ -102,17 +103,17 @@ case "separator":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " "
-case "ru-first":
+case "ru-first", "resume-ru-first":
     guard matches(target, prefix + " ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_W))
     expected = prefix + " ц"
-case "ru-letters":
+case "ru-letters", "resume-ru-letters":
     guard matches(target, prefix + " ц") else { exit(4) }
     for code in [kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
         key(CGKeyCode(code))
     }
     expected = prefix + " цщкдв"
-case "ru":
+case "ru", "resume-ru":
     guard matches(target, prefix + " цщкдв") else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " world "
@@ -122,7 +123,7 @@ case "en-first":
     expected = prefix + " world w"
 case "restored":
     expected = prefix + " цщкдв "
-case "ru-reversal":
+case "ru-reversal", "resume-ru-reversal":
     guard matches(target, prefix + " world ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix + " цщкдв "

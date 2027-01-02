@@ -51,6 +51,10 @@ const cases = new Map([
     [prefix + 'world ', 'ru'],
     [prefix + 'world w', 'en-next'],
     [prefix + 'цщкдв ', 'ru-reversal'],
+    [prefix + 'цщкдв ц', 'resume-ru-first'],
+    [prefix + 'цщкдв цщкдв', 'resume-ru-letters'],
+    [prefix + 'цщкдв world ', 'resume-ru'],
+    [prefix + 'цщкдв цщкдв ', 'resume-ru-reversal'],
 ]);
 let last;
 function observe() {
@@ -77,6 +81,8 @@ signal();
         elif self.path in {
             "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
             "/state/ru-first", "/state/en-first", "/state/en-next",
+            "/state/resume-ru-first", "/state/resume-ru-letters",
+            "/state/resume-ru", "/state/resume-ru-reversal",
             "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
@@ -87,7 +93,7 @@ signal();
         self.wfile.write(body)
 
 
-def stable(host, expected=None, *, timeout=12):
+def stable(host, expected=None, *, timeout=12, dom=None):
     deadline = time.monotonic() + timeout
     # Require consecutive samples after the browser and WindowServer agree on focus.
     previous = None
@@ -99,8 +105,11 @@ def stable(host, expected=None, *, timeout=12):
             print(" ".join(state), flush=True)
             previous = state
             count = 0
+        if dom is not None and lost_focus.is_set():
+            raise RuntimeError("Safari lost focus")
         if (
             front == host
+            and (dom is None or document == dom)
             and focused.is_set() == (host == "browser")
             and (expected is None or (expected == source and pid != "0"))
         ):
@@ -111,7 +120,8 @@ def stable(host, expected=None, *, timeout=12):
             count = 0
         time.sleep(0.1)
     raise RuntimeError(
-        f"setup failed: expected {host} {expected}, last {previous}, page focused={focused.is_set()}"
+        f"setup failed: expected {host} {expected}, last {previous}, page focused={focused.is_set()}, "
+        f"expected DOM {dom}, last {document}"
     )
 
 
@@ -205,7 +215,7 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         if desktop.exists():
-            def check(host, mode, case, after=None):
+            def check(host, mode, case, after=None, *, dom=None):
                 print("generated", host, case, flush=True)
                 if stable(host, mode) != (mode, started[1]):
                     raise RuntimeError("unexpected input server")
@@ -215,7 +225,7 @@ def main():
                     if host == "browser":
                         print("Safari DOM", document, "blur", lost_focus.is_set(), flush=True)
                 final_mode = after or mode
-                if stable(host, final_mode) != (final_mode, started[1]):
+                if stable(host, final_mode, dom=dom) != (final_mode, started[1]):
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
 
@@ -230,9 +240,7 @@ def main():
                     ("ru", "RU", "EN", "ru"),
                     ("en-first", "EN", "EN", "en-next"),
                 ):
-                    check("browser", before, case, after)
-                    if lost_focus.is_set() or document != state:
-                        raise RuntimeError("Safari focus or DOM mismatch")
+                    check("browser", before, case, after, dom=state)
                 return 0
 
             for host in ("editor", "browser"):
@@ -251,21 +259,27 @@ def main():
             output(probe, "menu-EN")
             check("editor", "EN", "restored")
             output("open", "-b", "com.apple.Safari")
-            check("browser", "EN", "refocus")
-            if document != "separator":
-                raise RuntimeError("unexpected initial Safari document")
+            stable("browser", "EN")
             lost_focus.clear()
-            check("browser", "EN", "finish")
+            check("browser", "EN", "refocus", dom="separator")
+            check("browser", "EN", "finish", dom="separator")
             output(probe, "menu-RU")
             for case in russian:
-                check("browser", "RU", case)
-                expected = "separator" if case == "refocus" else case
-                if lost_focus.is_set() or document != expected:
-                    raise RuntimeError("Safari focus or DOM mismatch")
-            output("open", "-b", "com.apple.TextEdit", doc)
-            check("editor", "RU", "restored")
-            output("open", "-b", "com.apple.Safari")
-            check("browser", "RU", "restored")
+                check("browser", "RU", case, dom="separator" if case == "refocus" else case)
+
+            # Leave RU selected. Check new input in each reactivated client, not just
+            # the text that was already there before the application switch.
+            for host in ("editor", "browser"):
+                if host == "editor":
+                    output("open", "-b", "com.apple.TextEdit", doc)
+                else:
+                    output("open", "-b", "com.apple.Safari")
+                    stable("browser", "RU")
+                    lost_focus.clear()
+                check(host, "RU", "restored", dom="ru-reversal" if host == "browser" else None)
+                for step in russian[1:]:
+                    case = "resume-" + step
+                    check(host, "RU", case, dom=case if host == "browser" else None)
             return 0
         failures = 0
         for field in ("browser", "address"):
