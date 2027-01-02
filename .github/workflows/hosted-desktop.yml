@@ -3,10 +3,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      history_seed:
+        description: 'Editing history seed (0 to 65535, blank uses run ID)'
+        type: string
+        required: false
   pull_request:
     branches: [main]
 permissions:
   contents: read
+env:
+  HISTORY_SEED: ${{ inputs.history_seed }}
 jobs:
   mac:
     if: >-
@@ -55,6 +62,12 @@ jobs:
           printf 0 > "$root/timing"
           if [[ "${{ matrix.switching }}" = automatic ]]; then
             touch "$root/automatic"
+          else
+            rustc +1.99.1 --edition=2024 -O --test tools/desktop/plan.rs -o target/test-plan
+            target/test-plan
+            rustc +1.99.1 --edition=2024 tools/desktop/plan.rs -o target/plan
+            target/plan "$HISTORY_SEED" > "$root/history.tsv"
+            export KEYRILL_HISTORY=1
           fi
           python3 -u "$root/focus_guest.py" "$token"
   windows:
@@ -93,6 +106,8 @@ jobs:
           cargo xtask windows package-verify --candidate target/desktop/candidate
           cargo build --release --locked -p keyrill-windows-proof --bin KeyrillProofEditor --bin KeyrillProofInspect --bin KeyrillHostInspect --bin KeyrillDllSmoke
           cp target/release/Keyrill{ProofEditor,ProofInspect,HostInspect,DllSmoke}.exe tools/desktop/{Keyboard.cs,guest.ps1} target/desktop/
+          rustc +1.99.1 --edition=2024 tools/desktop/plan.rs -o target/plan.exe
+          target/plan.exe "$HISTORY_SEED" > target/desktop/history.tsv
       - name: Check native keyboard delivery without Keyrill
         shell: powershell
         run: |

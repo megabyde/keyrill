@@ -238,6 +238,37 @@ Assert-Document split-literal
 [Keyboard]::Correct($editor, $Seed)
 Assert-Document split-next
 
+if ($Hosted) {
+    $plan = @(Get-Content -LiteralPath .\history.tsv -Encoding UTF8)
+    if ($plan[0] -notmatch '^(\d{1,5})\t(\d{2})$') { throw 'Missing history header' }
+    $historySeed = [uint16]$Matches[1]
+    $count = [int]$Matches[2]
+    if ($count -lt 26 -or $count -gt 30 -or $plan.Count -ne $count + 1) {
+        throw 'Incomplete history'
+    }
+    Write-Host "history_seed=$historySeed steps=$count"
+    $field = 101
+    for ($i = 0; $i -lt $count; $i++) {
+        $row = $plan[$i + 1] -split "\t"
+        if ($row.Count -ne 4 -or $row[0] -notmatch '^[01]$' -or
+            $row[1] -cnotmatch '^(@|[cgbjrxheloKZE_<>-]{1,12})$') { throw 'Invalid history' }
+        $next = 101 + [int]$row[0]
+        $case = "history-$historySeed-$i"
+        Write-Host "Starting $case field $next"
+        if ($row[1] -eq '@') {
+            if ($next -eq $field) { throw 'Missing field change' }
+            if ($field -eq 101) { [Keyboard]::NextField($editor) }
+            else { [Keyboard]::PreviousField($editor) }
+        } else {
+            if ($next -ne $field) { throw 'Unexpected field change' }
+            [Keyboard]::Generated($editor, $field, $row[1])
+        }
+        $field = $next
+        Assert-Document $case $field
+    }
+    Write-Host "Passed history_seed=$historySeed steps=$count"
+}
+
 # Use a fresh packaged Notepad process, never a restored user document.
 Write-Host 'Passed model correction and reversal in RichEdit'
 if ($Hosted) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }

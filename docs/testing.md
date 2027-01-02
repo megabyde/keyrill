@@ -107,6 +107,22 @@ The same letters before Space can give different results. In TextEdit and Safari
    check that it converts. This tests application changes between Safari and TextEdit and Tab and
    Shift+Tab between RichEdit fields.
 
+After these checks, the manual-switching macOS job and Windows run the same generated history. Each
+run varies the order of the edits, the active field, the letters for manual conversion, whether
+reversal precedes Space, the position and length of a typo, where focus interrupts a word and where
+the driver inserts a letter inside `hello` with the arrow keys. A small Rust model computes the
+expected suffix of each document without calling Keyrill. Each of the 26 to 30 steps ends with a
+check of the document and the caret. Both fields must still correct `cgbcjr` at the end.
+
+To reproduce a failure, find `history_seed` and the first failing zero-based step in the job log.
+Re-running the same workflow run keeps its seed. For a new run on `main`, enter that number (0 to
+65535\) in **Run workflow**. Leaving it blank uses the run ID modulo 65536. To inspect the synthetic
+inputs and expected suffixes at the same revision without sending any keys, run
+`rustc --edition=2024 tools/desktop/plan.rs -o target/plan` after building, then `target/plan 42`
+with the recorded seed. Fields 0 and 1 are TextEdit and Safari, or the first and second RichEdit
+controls. Lowercase letters are physical keys. `@` changes focus, `_` is Space, `-` is Backspace,
+`<` and `>` are the arrows, `K` converts, `Z` reverses and `E` is Escape.
+
 The Windows test checks literal input in RichEdit before installing Keyrill. The proof editor's
 embedded manifest resolves the service to `KeyrillTsf.dll` next to the executable. After
 registration, the smoke test checks that activation fails without the adjacent DLL and succeeds with

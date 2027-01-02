@@ -92,8 +92,8 @@ public static class Keyboard {
     static Input[] Encode(params ushort[] keys) {
         Input[] events = new Input[keys.Length * 2];
         for (int i = 0; i < keys.Length; i++) {
-            // Left Windows is extended. Release modifiers in reverse order in the same batch.
-            uint flags = keys[i] == 0x5b ? 9u : 8u;
+            // Left Windows and the two arrows are extended. Release modifiers in reverse order in the same batch.
+            uint flags = keys[i] == 0x5b || keys[i] == 0x4b || keys[i] == 0x4d ? 9u : 8u;
             events[i] = new Input { type = 1, scan = keys[i], flags = flags };
             events[events.Length - 1 - i] = new Input { type = 1, scan = keys[i], flags = flags | 2 };
         }
@@ -105,7 +105,8 @@ public static class Keyboard {
         if (Marshal.SizeOf(typeof(Input)) != 40 || chord.Length != 6 ||
             chord[0].scan != 0x1d || chord[2].scan != 0x2c || chord[2].flags != 8 ||
             chord[3].scan != 0x2c || chord[4].scan != 0x38 || chord[5].scan != 0x1d ||
-            chord[5].flags != 10 || Encode(0x5b, 0x39)[3].flags != 11)
+            chord[5].flags != 10 || Encode(0x5b, 0x39)[3].flags != 11 ||
+            Encode(0x4b)[0].flags != 9 || Encode(0x4d)[1].flags != 11)
             throw new InvalidOperationException("Broken key encoding");
     }
 
@@ -130,6 +131,22 @@ public static class Keyboard {
     public static void Erase(Process editor) { Chord(editor, 0x0e); }
     public static void NextField(Process editor) { Chord(editor, 0x0f); }
     public static void PreviousField(Process editor) { Send(editor, 102, 0x2a, 0x0f); }
+
+    public static void Generated(Process editor, int field, string keys) {
+        const string alphabet = "cgbjrxhelo_-<>E";
+        ushort[] scans = { 0x2e, 0x22, 0x30, 0x24, 0x13, 0x2d, 0x23, 0x12, 0x26, 0x18,
+                           0x39, 0x0e, 0x4b, 0x4d, 0x01 };
+        if (keys.Length < 1 || keys.Length > 12 || !IsClass(editor.MainWindowHandle, "KeyrillProofEditor"))
+            throw new InvalidOperationException("Invalid generated batch or editor");
+        foreach (char key in keys) {
+            int i = alphabet.IndexOf(key);
+            if (i >= 0) Send(editor, field, scans[i]);
+            else if (key == 'K') Send(editor, field, 0x1d, 0x38, 0x25);
+            else if (key == 'Z') Send(editor, field, 0x1d, 0x38, 0x2c);
+            else throw new InvalidOperationException("Unknown generated key");
+            Thread.Sleep(50);
+        }
+    }
 
     static readonly ushort[] Word = { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 };
     public static void FirstHalf(Process editor) {
