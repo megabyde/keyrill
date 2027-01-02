@@ -1,0 +1,85 @@
+name: Hosted desktop experiment
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  mac:
+    if: github.repository == 'megabyde/keyrill' && github.event.number == 53 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check desktop capabilities
+        run: |
+          sw_vers
+          sysctl -n hw.model
+          launchctl managername
+          swift -e 'import Cocoa; print("Accessibility", AXIsProcessTrusted(), "PostEvent", CGPreflightPostEventAccess())'
+      - name: Build and sign
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          make bundle BUNDLE_DIR=target/hosted.noindex SIGN_IDENTITY=-
+          native/macos/build.sh focus-guest
+          xcrun swiftc tools/desktop/mac.swift -o target/native-macos/desktop
+      - name: Install, activate and check TextEdit and Safari
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          set -eu
+          test "$RUNNER_KIND" = github-hosted
+          test "$(launchctl managername)" = Aqua
+          test "$(sysctl -n hw.model | cut -c1-10)" = VirtualMac
+          # Use the existing guest-only mount layout in this disposable VM.
+          root="/Volumes/My Shared Files/fixture"
+          sudo mkdir "/Volumes/My Shared Files"
+          sudo install -d -o "$(id -un)" -m 700 "$root"
+          cp target/native-macos/{focus_guest,desktop} native/macos/tests/focus_guest.py "$root/"
+          ditto -c -k --keepParent --noextattr --norsrc target/hosted.noindex/KeyrillAlpha.app "$root/KeyrillAlpha.zip"
+          token="keyrill-focus-$(uuidgen)"
+          printf %s "$token" > "$root/guest-id"
+          printf 0 > "$root/timing"
+          python3 -u "$root/focus_guest.py" "$token"
+  windows:
+    if: github.repository == 'megabyde/keyrill' && github.event.number == 53 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check session and load test layouts
+        shell: powershell
+        run: |
+          Write-Host "interactive=$([Environment]::UserInteractive) session=$((Get-Process -Id $PID).SessionId)"
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version
+          Get-WinUserLanguageList | Select-Object LanguageTag,InputMethodTips
+          $languages = Get-WinUserLanguageList
+          if ('ru-RU' -notin $languages.LanguageTag) {
+            $languages.Add('ru-RU')
+            Set-WinUserLanguageList $languages -Force
+          }
+      - name: Build production package and independent observers
+        shell: bash
+        run: |
+          set -eo pipefail
+          rustup toolchain install 1.99.1 --profile minimal --target i686-pc-windows-msvc
+          cargo xtask windows package-build --arch all
+          cargo xtask windows package --candidate target/desktop/candidate
+          cargo xtask windows package-verify --candidate target/desktop/candidate
+          cargo build --release --locked -p keyrill-windows-proof --bin KeyrillProofEditor --bin KeyrillProofInspect --bin KeyrillHostInspect
+          cp target/release/Keyrill{ProofEditor,ProofInspect,HostInspect}.exe tools/desktop/{Keyboard.cs,guest.ps1} target/desktop/
+      - name: Install, activate and check RichEdit and Notepad
+        timeout-minutes: 5
+        shell: powershell
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          if ($env:RUNNER_KIND -ne 'github-hosted') { throw 'Hosted VM required' }
+          Set-Location target/desktop
+          & .\candidate\x64\KeyrillSetup.exe install --scope machine (Resolve-Path candidate).Path
+          if ($LASTEXITCODE) { throw "Setup failed ($LASTEXITCODE)" }
+          .\guest.ps1 -Hosted

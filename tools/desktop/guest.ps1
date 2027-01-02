@@ -1,6 +1,13 @@
-param([guid]$Token, [uint16]$Seed)
+param([guid]$Token, [uint16]$Seed, [switch]$Hosted)
 $ErrorActionPreference = 'Stop'
-if ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
+if ($Hosted) {
+    if ($env:RUNNER_KIND -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
+        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or $env:GITHUB_REF -ne 'refs/pull/53/merge' -or
+        $PSScriptRoot -ne "$env:GITHUB_WORKSPACE\target\desktop" -or
+        ![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
+        throw 'Requires an interactive GitHub-hosted Windows desktop for PR 53'
+    }
+} elseif ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
     (Get-CimInstance Win32_ComputerSystem).Model -ne 'Virtual Machine' -or
     (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters').VirtualMachineName -ne "Keyrill-$Token" -or
     !(Get-Process explorer | Where-Object SessionId -eq (Get-Process -Id $PID).SessionId)) {
@@ -9,6 +16,7 @@ if ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
 Set-Location $PSScriptRoot
 function Stage($name) {
     $script:stage = $name
+    Write-Host "Desktop stage $name"
     [IO.File]::WriteAllText("$PSScriptRoot\stage.txt", $name)
 }
 function Wait-Until([scriptblock]$condition) {
