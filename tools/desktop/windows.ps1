@@ -25,6 +25,8 @@ $bin = 'target\windows-rust-check'
 $files = @('KeyrillProofEditor.exe','KeyrillProofInspect.exe','KeyrillHostInspect.exe') | ForEach-Object {
     (Get-Item "$bin\$_").FullName
 }
+# Stage the manifest-bound DLL before dropping privileges in the guest.
+$files += (Get-Item "$candidate\x64\KeyrillTsf.dll").FullName
 $files += @("$PSScriptRoot\guest.ps1","$PSScriptRoot\Keyboard.cs")
 $name = "Keyrill-$token"
 $folder = "C:\$name"

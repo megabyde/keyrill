@@ -116,4 +116,6 @@ jobs:
           }
           & .\candidate\x64\KeyrillSetup.exe install --scope machine (Resolve-Path candidate).Path
           if ($LASTEXITCODE) { throw "Setup failed ($LASTEXITCODE)" }
+          # The proof editor's embedded activation context binds the adjacent production DLL.
+          Copy-Item .\candidate\x64\KeyrillTsf.dll .
           .\guest.ps1 -Hosted

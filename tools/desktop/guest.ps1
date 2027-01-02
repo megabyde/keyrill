@@ -87,6 +87,11 @@ if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Sett
 
 $notepad = $false
 Stage 'editor'
+$expectedDll = (Get-FileHash .\candidate\x64\KeyrillTsf.dll).Hash
+$dll = Join-Path $PSScriptRoot 'KeyrillTsf.dll'
+if ((Get-FileHash -LiteralPath $dll).Hash -ne $expectedDll) {
+    throw 'Proof editor requires the adjacent x64 production DLL from this candidate'
+}
 if ($Hosted) {
     # The runner shell has installer rights. Exercise TSF with the interactive user's
     # limited token, as in the Hyper-V guest. Keep the independent inspector outside it.
@@ -135,6 +140,14 @@ for ($attempt = 0; $attempt -lt 12; $attempt++) {
     Start-Sleep -Milliseconds 1200
     Wait-Until { [Keyboard]::Focused($editor) }
 }
+Stage 'binding'
+$editor.Refresh()
+$modules = @($editor.Modules | Where-Object ModuleName -eq 'KeyrillTsf.dll')
+if ($modules.Count -ne 1 -or $modules[0].FileName -ne $dll -or
+    (Get-FileHash -LiteralPath $modules[0].FileName).Hash -ne $expectedDll) {
+    throw 'The proof editor did not load the expected adjacent production DLL'
+}
+Write-Host "Verified loaded x64 KeyrillTsf.dll path and file SHA-256 $expectedDll"
 Stage 'ready'
 try { Wait-Until { Inspect 'model-ready' } }
 catch {
