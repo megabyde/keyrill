@@ -41,6 +41,10 @@ mod tests {
                     field ^= 1;
                     assert_eq!(step.documents, docs);
                 }
+                if step.keys.starts_with('-') {
+                    let wrong = docs[field].rsplit(' ').next().unwrap();
+                    assert!(!"cgbcjr".starts_with(wrong));
+                }
                 assert_eq!(step.field, field);
                 assert_eq!(step.documents[1 - field], docs[1 - field]);
                 docs = step.documents;

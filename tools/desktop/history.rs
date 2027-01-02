@@ -79,7 +79,11 @@ impl History {
     fn repair(&mut self) {
         let (prefix, rest) = WORD.split_at(self.pick(WORD.len()));
         let count = 1 + self.pick(3);
-        let (noise, _) = self.word(count);
+        let (mut noise, _) = self.word(count);
+        if rest.starts_with(noise.as_str()) {
+            // Even a one-key deletion must repair a mistake.
+            noise.replace_range(..1, "x");
+        }
         let wrong = format!("{prefix}{noise}");
         self.edit(&wrong, 0, &wrong);
         self.edit(&"-".repeat(count), count, "");

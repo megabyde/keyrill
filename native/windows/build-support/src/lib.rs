@@ -260,6 +260,7 @@ const ROOT_INPUTS: &[&str] = &[
     ".cargo/config.toml",
     "tools/verify",
     "tools/pack-model.py",
+    "tools/desktop/history.rs",
     "native/macos/tests/browser-fixture.html",
     "assets/model.bin",
     "assets/model-provenance.json",
