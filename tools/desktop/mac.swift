@@ -108,6 +108,8 @@ case "ru":
     guard matches(target, prefix + " цщкдв") else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " world "
+case "restored":
+    expected = prefix + " цщкдв "
 case "ru-reversal":
     guard matches(target, prefix + " world ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])

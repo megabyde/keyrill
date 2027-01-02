@@ -13,6 +13,8 @@ root = Path(__file__).resolve().parent
 app = Path.home() / "Library/Input Methods/KeyrillAlpha.app"
 probe = root / "focus_guest"
 focused = threading.Event()
+lost_focus = threading.Event()
+document = "unknown"
 
 
 def output(*args):
@@ -24,9 +26,10 @@ class Page(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        global document
         body = b""
         if self.path == "/":
-            body = b"""<!doctype html><meta charset=utf-8>
+            body = """<!doctype html><meta charset=utf-8>
 <title>Keyrill VM</title><textarea autofocus spellcheck=false></textarea>
 <script>
 const field = document.querySelector('textarea');
@@ -37,13 +40,39 @@ const signal = () => {
 };
 window.addEventListener('focus',signal,true);
 window.addEventListener('blur',signal,true);
+// Report only fixed fixture states. Never send the field value or the keys.
+const prefix = 'ghbdtn привет x ';
+const cases = new Map([
+    [prefix, 'separator'],
+    [prefix + 'цщкдв', 'ru-letters'],
+    [prefix + 'world ', 'ru'],
+    [prefix + 'цщкдв ', 'ru-reversal'],
+]);
+let last;
+function observe() {
+    const end = field.value.length;
+    const state = field.selectionStart === end && field.selectionEnd === end
+        ? cases.get(field.value) || 'other' : 'selection';
+    if (state !== last) {
+        last = state;
+        pending = pending.then(() => fetch('/state/' + state, {cache:'no-store'}));
+    }
+}
+field.addEventListener('input', observe);
+document.addEventListener('selectionchange', observe);
 field.focus();
 signal();
-</script>"""
+</script>""".encode()
         elif self.path == "/focus":
             focused.set()
         elif self.path == "/blur":
             focused.clear()
+            lost_focus.set()
+        elif self.path in {
+            "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
+            "/state/selection", "/state/other",
+        }:
+            document = self.path.split("/")[-1]
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Cache-Control", "no-store")
@@ -174,7 +203,11 @@ def main():
                 expected = (mode, started[1])
                 if stable(host, mode) != expected:
                     raise RuntimeError("unexpected input server")
-                subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
+                try:
+                    subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
+                finally:
+                    if host == "browser":
+                        print("Safari DOM", document, "blur", lost_focus.is_set(), flush=True)
                 if stable(host, mode) != expected:
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
@@ -185,15 +218,20 @@ def main():
                 for case in ("correction", "reversal", "partial", "erase", "burst", "late-reversal"):
                     check(host, "EN", case)
                 check(host, "EN", "separator")
+            if document != "separator":
+                raise RuntimeError("unexpected initial Safari document")
+            lost_focus.clear()
             output(probe, "RU")
-            stable("browser", "RU")
-            for host in ("editor", "browser"):
-                if host == "editor":
-                    output("open", "-b", "com.apple.TextEdit", doc)
-                else:
-                    output("open", "-b", "com.apple.Safari")
-                for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
-                    check(host, "RU", case)
+            for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
+                check("browser", "RU", case)
+                expected = "separator" if case == "refocus" else case
+                if lost_focus.is_set() or document != expected:
+                    raise RuntimeError("Safari focus or DOM mismatch")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
+                check("editor", "RU", case)
+            output("open", "-b", "com.apple.Safari")
+            check("browser", "RU", "restored")
             return 0
         failures = 0
         for field in ("browser", "address"):
