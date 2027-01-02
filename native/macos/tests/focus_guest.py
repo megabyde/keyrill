@@ -132,6 +132,12 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
         stable("browser")
+        desktop = root / "desktop"
+        if desktop.exists():
+            domain = "org.keyrill.inputmethod.alpha"
+            output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
+            output("defaults", "write", domain, "AutomaticInputSourceSwitchingEnabled",
+                   "-bool", "false")
         output(probe, "register")
         output(probe, "enable")
         # System Settings can still be waiting for confirmation after TISEnableInputSource returns.
@@ -161,6 +167,19 @@ def main():
         output("open", "-b", "com.apple.TextEdit", doc)
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
+        if desktop.exists():
+            for host in ("editor", "browser"):
+                if host == "browser":
+                    output("open", "-b", "com.apple.Safari")
+                for case in ("correction", "reversal"):
+                    print("generated", host, case, flush=True)
+                    if stable(host, "EN") != started:
+                        raise RuntimeError("unexpected input server")
+                    subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
+                    if stable(host, "EN") != started:
+                        raise RuntimeError("server or mode changed")
+                    print("passed", host, case, flush=True)
+            return 0
         failures = 0
         for field in ("browser", "address"):
             for mode, expected in (("RU", "RU"), ("EN", "EN"), ("RU", "EN"), ("EN", "RU")):

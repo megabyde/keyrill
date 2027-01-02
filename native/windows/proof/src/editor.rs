@@ -352,6 +352,43 @@ fn create_fixture(manager: ITfThreadMgr, shutdown: Option<Rc<shutdown::Probe>>) 
     }
     Ok(fixture)
 }
+// Select an already enabled profile on this thread only. The independent observer
+// must still confirm the actual active provider, mode and model before sending keys.
+fn select_english() -> Result<()> {
+    // SAFETY: the fixture owns an initialized STA and a live TSF thread manager.
+    let profiles: ITfInputProcessorProfileMgr =
+        unsafe { CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)? };
+    // SAFETY: the interface and both immutable identifiers outlive the synchronous call.
+    let result = unsafe {
+        (profiles.vtable().ActivateProfile)(
+            profiles.as_raw(),
+            TF_PROFILETYPE_INPUTPROCESSOR,
+            0x409,
+            &crate::diagnostics::SERVICE_ID,
+            &source::EN_PROFILE,
+            HKL::default(),
+            0,
+        )
+    };
+    let mut active = TF_INPUTPROCESSORPROFILE::default();
+    // SAFETY: the output and category identifier are valid throughout this STA call.
+    let read = unsafe {
+        (profiles.vtable().GetActiveProfile)(
+            profiles.as_raw(),
+            &GUID_TFCAT_TIP_KEYBOARD,
+            &mut active,
+        )
+    };
+    eprintln!(
+        "English activation {result:?}, readback {read:?}, exact={}",
+        source::exact_profile(&active, false)
+    );
+    if result != S_OK || read != S_OK || !source::exact_profile(&active, false) {
+        return Err(windows::core::Error::from_hresult(E_FAIL));
+    }
+    Ok(())
+}
+
 /// Run the proof fixture on this thread until its native message loop ends.
 ///
 /// # Errors
@@ -425,7 +462,7 @@ pub fn run_editor(mode: FixtureMode) -> Result<ExitCode> {
     }
     let mut routing = routing::Snapshot::default();
     let service = Poller::default();
-    let mode_row = mode != FixtureMode::Normal;
+    let mode_row = !matches!(mode, FixtureMode::Normal | FixtureMode::SelectEnglish);
     let status = row(
         window,
         105,
@@ -457,6 +494,7 @@ pub fn run_editor(mode: FixtureMode) -> Result<ExitCode> {
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetFocus(Some(GetDlgItem(Some(window), 101)?));
     }
+    let mut select_pending = mode == FixtureMode::SelectEnglish;
     let mut message = MSG::default();
     let mut available = BOOL(0);
     let pumped = loop {
@@ -474,6 +512,11 @@ pub fn run_editor(mode: FixtureMode) -> Result<ExitCode> {
             break result;
         }
         if message.hwnd == window && message.message == WM_TIMER && message.wParam.0 == 1 {
+            // Let initial focus and language notifications drain before selecting the profile.
+            if select_pending && unsafe { GetForegroundWindow() } == window {
+                select_pending = false;
+                select_english()?;
+            }
             if let Some(source) = &source
                 && let Some(value) = source.tick(unsafe { GetTickCount64() }).format()
             {

@@ -1,0 +1,88 @@
+// Only the test driver in the isolated Tart clone invokes this executable.
+import Cocoa
+import Carbon
+
+func attribute(_ element: AXUIElement, _ name: CFString) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name, &value) == .success else { return nil }
+    return value
+}
+
+func field(_ app: NSRunningApplication) -> AXUIElement? {
+    guard !IsSecureEventInputEnabled(), !app.isTerminated,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+          let value = attribute(AXUIElementCreateApplication(app.processIdentifier),
+                                kAXFocusedUIElementAttribute as CFString),
+          CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    let target = value as! AXUIElement
+    guard attribute(target, kAXRoleAttribute as CFString) as? String == "AXTextArea",
+          attribute(target, kAXSubroleAttribute as CFString) as? String != "AXSecureTextField"
+    else { return nil }
+    return target
+}
+
+func matches(_ target: AXUIElement, _ text: String) -> Bool {
+    var range = CFRange()
+    guard attribute(target, kAXValueAttribute as CFString) as? String == text,
+          let value = attribute(target, kAXSelectedTextRangeAttribute as CFString),
+          CFGetTypeID(value) == AXValueGetTypeID(),
+          AXValueGetValue(value as! AXValue, .cfRange, &range) else { return false }
+    return range.location == text.utf16.count && range.length == 0
+}
+
+let args = CommandLine.arguments
+let share = "/Volumes/My Shared Files/fixture/"
+var model = [CChar](repeating: 0, count: 128)
+var size = model.count
+guard args.count == 4,
+      sysctlbyname("hw.model", &model, &size, nil, 0) == 0,
+      String(cString: model).hasPrefix("VirtualMac"),
+      args[1].hasPrefix("keyrill-focus-"),
+      (try? String(contentsOfFile: share + "guest-id", encoding: .utf8)) == args[1],
+      FileManager.default.fileExists(atPath: share + "desktop"),
+      AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+      let app = NSWorkspace.shared.frontmostApplication,
+      let bundle = ["editor": "com.apple.TextEdit", "browser": "com.apple.Safari"][args[2]],
+      app.bundleIdentifier == bundle, let target = field(app) else { exit(2) }
+
+guard let rawSeed = try? String(contentsOfFile: share + "timing", encoding: .utf8),
+      let seed = UInt16(rawSeed) else { exit(2) }
+var timing = UInt32(seed)
+
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    guard let current = field(app), CFEqual(current, target),
+          let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+          let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+    else { exit(3) }
+    down.flags = flags
+    up.flags = flags
+    down.post(tap: .cghidEventTap)
+    up.post(tap: .cghidEventTap)
+    timing = (25173 * timing + 13849) % 65536
+    usleep(seed == 0 ? 50000 : (5 + timing % 96) * 1000)
+}
+
+let expected: String
+switch args[3] {
+case "correction":
+    guard matches(target, "") else { exit(4) }
+    for code in [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space] {
+        key(CGKeyCode(code))
+    }
+    expected = "привет "
+case "reversal":
+    guard matches(target, "привет ") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
+    expected = "ghbdtn "
+default: exit(2)
+}
+
+// Observe the complete document and selection twice. Never replay an uncertain key.
+var count = 0
+for _ in 0..<50 {
+    usleep(100000)
+    guard let current = field(app), CFEqual(current, target) else { exit(3) }
+    count = matches(target, expected) ? count + 1 : 0
+    if count == 2 { exit(0) }
+}
+exit(5)

@@ -1,0 +1,40 @@
+name: Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  guest:
+    if: github.ref == 'refs/heads/main' && vars.KEYRILL_DESKTOP == 'enabled'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos, windows]
+    runs-on: [self-hosted, "keyrill-${{ matrix.platform }}"]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Generated input in an isolated desktop
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p target
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            export KEYRILL_TIMING_SEED=$((GITHUB_RUN_ID % 65535 + 1))
+          fi
+          ./tools/verify ${{ matrix.platform }}-desktop | tee target/desktop.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: target/desktop.log
+          retention-days: 7

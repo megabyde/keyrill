@@ -1,0 +1,200 @@
+param([guid]$Token, [uint16]$Seed, [switch]$Hosted)
+$ErrorActionPreference = 'Stop'
+if ($Hosted) {
+    $experiment = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and $env:GITHUB_REF -eq 'refs/pull/53/merge'
+    $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/main'
+    if ($env:RUNNER_KIND -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true' -or
+        $env:GITHUB_REPOSITORY -ne 'megabyde/keyrill' -or !($experiment -or $manual) -or
+        $PSScriptRoot -ne "$env:GITHUB_WORKSPACE\target\desktop" -or
+        ![Environment]::UserInteractive -or (Get-Process -Id $PID).SessionId -eq 0) {
+        throw 'Requires an interactive GitHub-hosted Windows desktop for PR 53 or a manual main run'
+    }
+} elseif ($Token -eq [guid]::Empty -or $PSScriptRoot -ne "C:\Keyrill-$Token" -or
+    (Get-CimInstance Win32_ComputerSystem).Model -ne 'Virtual Machine' -or
+    (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters').VirtualMachineName -ne "Keyrill-$Token" -or
+    !(Get-Process explorer | Where-Object SessionId -eq (Get-Process -Id $PID).SessionId)) {
+    throw 'Requires the disposable interactive Hyper-V guest'
+}
+Set-Location $PSScriptRoot
+function Stage($name) {
+    $script:stage = $name
+    Write-Host "Desktop stage $name"
+    [IO.File]::WriteAllText("$PSScriptRoot\stage.txt", $name)
+}
+function Wait-Until([scriptblock]$condition) {
+    for ($i = 0; $i -lt 40; $i++) {
+        if (& $condition) { return }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Timeout at $script:stage"
+}
+function Register-Step($action) {
+    Stage $action
+    & .\candidate\x64\KeyrillRegister.exe $action
+    if ($LASTEXITCODE -ne 0) { throw "Registrar failed at $action" }
+}
+function Open-Window($file) {
+    $p = Start-Process (Resolve-Path $file).Path -PassThru
+    Wait-Until { $p.Refresh(); $p.MainWindowHandle -ne 0 }
+    [void][Keyboard]::SetForegroundWindow($p.MainWindowHandle)
+    return $p
+}
+function Inspect($case) {
+    if ($notepad) {
+        $null = & .\KeyrillHostInspect.exe public-case $editor.Id $case
+    } else {
+        $null = & .\KeyrillProofInspect.exe $editor.Id $case
+    }
+    return $LASTEXITCODE -eq 0
+}
+function Assert-Document($case) {
+    Stage $case
+    Wait-Until { [Keyboard]::Focused($editor) -and (Inspect $case) }
+    Start-Sleep -Milliseconds 150
+    if (![Keyboard]::Focused($editor) -or !(Inspect $case)) { throw 'Unstable result' }
+}
+Stage 'initialize'
+Add-Type -Path .\Keyboard.cs
+Register-Step status
+# Machine registration can finish before TSF enumerates the new profiles.
+# Poll the read-only check in fresh processes. Never repeat installation or enablement.
+Stage 'enumeration'
+for ($poll = 0; $poll -lt 30; $poll++) {
+    $preflight = Start-Process .\candidate\x64\KeyrillRegister.exe -ArgumentList check -NoNewWindow -Wait -PassThru
+    if ($preflight.ExitCode -eq 0) { break }
+    Start-Sleep -Seconds 1
+}
+Register-Step check
+Register-Step enable
+if ($Hosted) {
+    $tip = '0409:{1A746212-84DB-4ACF-88B3-CAAA26352774}{0D52A994-9EB5-44AB-B18F-603DC5F69671}'
+    $list = Get-WinUserLanguageList
+    $english = $list | Where-Object LanguageTag -eq 'en-US'
+    if ($english -and $tip -notin $english.InputMethodTips) {
+        $english.InputMethodTips.Add($tip)
+        Set-WinUserLanguageList $list -Force
+    }
+    Set-WinDefaultInputMethodOverride -InputTip $tip
+    if (!(Get-Process ctfmon -ErrorAction SilentlyContinue)) {
+        Start-Process "$env:windir\System32\ctfmon.exe"
+    }
+    Start-Sleep -Seconds 3
+    Get-WinDefaultInputMethodOverride
+    Register-Step check
+}
+Stage 'preferences'
+$settings = Open-Window .\candidate\x64\KeyrillSettings.exe
+[Keyboard]::Configure($settings)
+if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Settings still open' }
+
+$notepad = $false
+Stage 'editor'
+$expectedDll = (Get-FileHash .\candidate\x64\KeyrillTsf.dll).Hash
+$dll = Join-Path $PSScriptRoot 'KeyrillTsf.dll'
+if ((Get-FileHash -LiteralPath $dll).Hash -ne $expectedDll) {
+    throw 'Proof editor requires the adjacent x64 production DLL from this candidate'
+}
+if ($Hosted) {
+    # The runner shell has installer rights. Exercise TSF with the interactive user's
+    # limited token, as in the Hyper-V guest. Keep the independent inspector outside it.
+    if (Get-Process KeyrillProofEditor -ErrorAction SilentlyContinue) {
+        throw 'Unexpected editor left open'
+    }
+    $name = "Keyrill-$([guid]::NewGuid())"
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $action = New-ScheduledTaskAction -Execute "$PSScriptRoot\KeyrillProofEditor.exe" -Argument '--select-english'
+    $null = Register-ScheduledTask -TaskName $name -Action $action -Principal $principal
+    try {
+        Start-ScheduledTask -TaskName $name
+        Wait-Until {
+            $candidate = Get-Process KeyrillProofEditor -ErrorAction SilentlyContinue
+            $candidate -and $candidate.MainWindowHandle -ne 0
+        }
+        $editor = Get-Process KeyrillProofEditor
+        if ($editor.Path -ne "$PSScriptRoot\KeyrillProofEditor.exe" -or
+            $editor.SessionId -ne (Get-Process -Id $PID).SessionId) { throw 'Wrong editor identity' }
+    } catch {
+        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+        throw
+    }
+    [void][Keyboard]::SetForegroundWindow($editor.MainWindowHandle)
+} else {
+    $editor = Open-Window .\KeyrillProofEditor.exe
+}
+Wait-Until { [Keyboard]::Focused($editor) }
+Stage 'english'
+for ($attempt = 0; $attempt -lt 12; $attempt++) {
+    if ($editor.HasExited) { throw 'Editor exited during profile activation or readback' }
+    if ($Hosted -and $attempt -eq 2 -and (Inspect empty)) {
+        # Some providers are loaded lazily. A lone Shift must leave the document empty.
+        [Keyboard]::Shift($editor)
+    }
+    $status = & .\KeyrillProofInspect.exe $editor.Id service
+    if ($LASTEXITCODE -eq 0) { Write-Host (($status -split '; ')[0..8] -join '; ') }
+    if ($LASTEXITCODE -eq 0 -and ($status -join " ") -match 'state=Available;' -and
+        $status -match '; mode=1;' -and $status -match '; active=1; stopped=0;') { break }
+    if ($attempt -eq 11) {
+        $loaded = @($editor.Modules | Where-Object ModuleName -eq 'KeyrillTsf.dll').Count
+        throw "No English provider (loaded DLL count $loaded)"
+    }
+    if (!$Hosted) { [Keyboard]::NextProfile($editor) }
+    Start-Sleep -Milliseconds 1200
+    Wait-Until { [Keyboard]::Focused($editor) }
+}
+Stage 'binding'
+$editor.Refresh()
+$modules = @($editor.Modules | Where-Object ModuleName -eq 'KeyrillTsf.dll')
+if ($modules.Count -ne 1 -or $modules[0].FileName -ne $dll -or
+    (Get-FileHash -LiteralPath $modules[0].FileName).Hash -ne $expectedDll) {
+    throw 'The proof editor did not load the expected adjacent production DLL'
+}
+Write-Host "Verified loaded x64 KeyrillTsf.dll path and file SHA-256 $expectedDll"
+Stage 'ready'
+try { Wait-Until { Inspect 'model-ready' } }
+catch {
+    & .\KeyrillProofInspect.exe $editor.Id runtime
+    throw
+}
+Assert-Document empty
+Stage 'typing'
+[Keyboard]::Correct($editor, $Seed)
+Assert-Document model
+Stage 'reversing'
+[Keyboard]::Reverse($editor)
+Assert-Document model-reversed
+Start-Sleep -Seconds 2
+Assert-Document model-reversed
+
+# Use a fresh packaged Notepad process, never a restored user document.
+Write-Host 'Passed model correction and reversal in RichEdit'
+if ($Hosted) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+Stage 'notepad'
+$package = Get-AppxPackage -Name Microsoft.WindowsNotepad
+if ($package.Architecture -ne 'X64' -or
+    $package.Version -notin '11.2607.14.0','11.2609.11.0') {
+    if ($Hosted) {
+        Write-Host '::warning::Notepad not tested. Supported Windows 11 package absent.'
+        'Notepad **not tested**. No supported package on this runner.' >> $env:GITHUB_STEP_SUMMARY
+        return
+    }
+    throw 'Unsupported Notepad package'
+}
+if (Get-Process Notepad -ErrorAction SilentlyContinue) { throw 'Expected clean desktop' }
+Start-Process notepad.exe
+Wait-Until { @(Get-Process Notepad -ErrorAction SilentlyContinue).Count -eq 1 }
+$editor = Get-Process Notepad
+$notepad = $true
+Wait-Until { [Keyboard]::Focused($editor) }
+$identity = @(& .\KeyrillHostInspect.exe host $editor.Id)
+if ($LASTEXITCODE -ne 0 -or $identity[0] -notmatch ' kind=2 version=11\.260(7\.14|9\.11)\.0 ') {
+    throw 'Unrecognized Notepad process'
+}
+Assert-Document empty
+Stage 'notepad-typing'
+[Keyboard]::Correct($editor, $Seed)
+Assert-Document model-en
+Stage 'notepad-reversing'
+[Keyboard]::Reverse($editor)
+Assert-Document model-en-literal
+Stage 'passed'

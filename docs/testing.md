@@ -66,6 +66,71 @@ Keyrill process is running. The page reports focus and blur over loopback. The g
 Accessibility to focus the address bar by its toolbar identifier and verifies that Safari reports
 that field as focused. The test sends no keystrokes and never reads the address.
 
+### Desktop tests with generated input
+
+#### GitHub-hosted runners
+
+Once the workflow is on main, open **Actions** → **Hosted desktop** → **Run workflow**, select
+`main` and run it. The two jobs use the disposable GitHub VMs directly. They require neither
+self-hosted runners nor the `KEYRILL_DESKTOP` variable. Automatic runs are limited to PR #53.
+
+On macOS the test uses TextEdit and Safari. On Windows it checks literal input in RichEdit before
+installing Keyrill. The proof editor's embedded manifest resolves the service to `KeyrillTsf.dll`
+next to the executable. After registration, the smoke test checks that activation fails without the
+adjacent DLL and succeeds with it. The driver checks the loaded module path and compares the file
+hash with the x64 package before testing correction and reversal. A runner without a supported
+Notepad package reports that case as untested. A successful RichEdit run does not establish Notepad
+compatibility.
+
+#### Local virtual machines
+
+Use dedicated hosts with trusted builds for the commands below. Each command creates a new guest,
+enables automatic correction, disables automatic source switching and selects Keyrill English. A
+failed setup or an unsupported application fails the run. No test changes the input method on the
+host.
+
+#### macOS
+
+Run `./tools/verify macos-desktop` with the same prerequisites as `macos-focus`. You can supply a
+trusted app ZIP as the second argument. The guest must already allow Accessibility and event
+posting. The test types `ghbdtn` and Space in TextEdit and the local Safari text area. It checks for
+`привет` followed by one space, presses Control+Option+Z and checks for the original word and space.
+Each check includes the complete field and the collapsed UTF-16 selection at its end.
+
+#### Windows
+
+1. On a Windows x64 Hyper-V host, install the build tools and the `i686-pc-windows-msvc` Rust
+   target. Use an account with Hyper-V access. Allow local PowerShell scripts on the host and in the
+   guest.
+1. Prepare a clean, powered-off generation 2 Windows x64 VHDX without a TPM requirement, BitLocker
+   or personal data. Enable PowerShell Direct and automatic sign-in for a dedicated local
+   administrator. Load US and Russian layouts, use one input method across windows and close all
+   first-run dialogs. Install x64 Notepad 11.2607.14.0 or 11.2609.11.0. The field contract excludes
+   other versions.
+1. Set `KEYRILL_VHDX` to the absolute disk path. As the runner account, save the guest credential
+   outside the checkout with `Get-Credential | Export-Clixml -Path $env:KEYRILL_GUEST_CREDENTIAL`
+   after setting that variable to a private absolute file path. Use a unique guest password.
+1. From Git Bash run `./tools/verify windows-desktop`. From Windows PowerShell run
+   `./tools/desktop/windows.ps1`.
+
+The host builds and verifies the two-architecture package. Setup runs elevated only in a networkless
+guest with a differencing disk. The interactive test uses a limited token. It checks the model in
+the x64 proof editor, types `cgbcjr` and Space, checks for `список` and a space and reverses the
+correction with Ctrl+Alt+Z. The inspector checks both documents and the end caret in A. The test
+repeats the edit and reversal in Notepad. The host removes the guest and its child disk on exit.
+
+#### Continuous integration
+
+Daily runs vary the delay between keys from 5 to 100 ms. Set `KEYRILL_TIMING_SEED` to the logged
+value to replay the requested delays. The default of zero selects a fixed 50 ms delay. Actual event
+delivery depends on the guest scheduler.
+
+Ordinary CI checks the drivers without starting guests. Restrict dedicated runner groups to the
+reviewed Desktop workflow on main before enabling them. Use labels `keyrill-macos` and
+`keyrill-windows`. Setting the repository variable `KEYRILL_DESKTOP` to `enabled` opts into runs on
+main pushes, manual dispatch on main and daily runs at 04:17 UTC. The logs identify the candidate
+and test stages. Generated input does not satisfy physical acceptance.
+
 ## Regression schedules
 
 [`regressions.json`](regressions.json) lists sixteen schedules (R01–R16) any adapter has to answer.

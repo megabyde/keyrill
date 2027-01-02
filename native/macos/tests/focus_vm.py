@@ -64,8 +64,11 @@ def run_guest(vm, share):
 
 
 def main():
+    desktop = sys.argv[1:2] == ["--desktop"]
+    if desktop:
+        del sys.argv[1]
     if len(sys.argv) > 2 or not shutil.which("tart"):
-        sys.exit("Usage: ./tools/verify macos-focus [trusted-app.zip] (requires Tart)")
+        sys.exit("Usage: ./tools/verify macos-focus or macos-desktop [trusted-app.zip] (requires Tart)")
     vm = "keyrill-focus-" + uuid.uuid4().hex
     os.environ["TART_NO_AUTO_PRUNE"] = "1"
     Path("target").mkdir(exist_ok=True)
@@ -102,6 +105,16 @@ def main():
             env={**os.environ, "KEYRILL_NATIVE_OUT": str(share)},
             check=True,
         )
+        if desktop:
+            seed = int(os.environ.get("KEYRILL_TIMING_SEED", "0"))
+            if not 0 <= seed <= 65535:
+                sys.exit("Expected KEYRILL_TIMING_SEED in 0..65535")
+            print("timing seed", seed, flush=True)
+            (share / "timing").write_text(str(seed))
+            subprocess.run(
+                ["xcrun", "swiftc", "tools/desktop/mac.swift", "-o", share / "desktop"],
+                check=True,
+            )
         subprocess.run(["tart", "clone", IMAGE, vm], check=True)
         try:
             subprocess.run(["tart", "set", vm, "--cpu", "4", "--memory", "8192"], check=True)
