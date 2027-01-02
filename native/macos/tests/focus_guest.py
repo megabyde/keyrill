@@ -160,8 +160,7 @@ def main():
         # server in the background so this test measures focus changes in one login.
         output("open", "-g", app)
         output("open", "-b", "com.apple.Safari")
-        # Cold Safari launch can take most of the normal focus timeout.
-        stable("browser", timeout=45)
+        stable("browser")
         output(probe, "EN")
         started = stable("browser", "EN")
         doc = Path(tmp) / "Keyrill.txt"
@@ -185,11 +184,12 @@ def main():
                     output("open", "-b", "com.apple.Safari")
                 for case in ("correction", "reversal", "partial", "erase", "burst", "late-reversal"):
                     check(host, "EN", case)
+                check(host, "EN", "separator")
             output(probe, "RU")
             for host in ("browser", "editor"):
                 if host == "editor":
                     output("open", "-b", "com.apple.TextEdit", doc)
-                for case in ("refocus", "separator", "ru-letters", "ru", "ru-reversal"):
+                for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
                     check(host, "RU", case)
             return 0
         failures = 0

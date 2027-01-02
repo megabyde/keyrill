@@ -675,8 +675,9 @@ In an admitted owned word, left Ctrl + left Alt + physical K asks the shared Rus
 conversion. Left Ctrl + left Alt + physical Z reverses the current owned receipt. Caps Lock is
 allowed. Shift, either Windows key, right Ctrl, and right Alt reject these chords. AltGr does not
 invoke a command. The shortcuts are local input-method keys, not global hotkeys. Backspace edits
-owned text only without Shift. Escape restores and finishes an owned receipt, or finishes the word
-unchanged and passes through when no receipt exists.
+owned text only without Shift. Deleting the last letter leaves the core idle. The adapter verifies
+the empty range and ends the composition in the same edit session. Escape restores and finishes an
+owned receipt, or finishes the word unchanged and passes through when no receipt exists.
 
 Ctrl, Alt, Shift, and Windows modifier downs pass after the existing profile and loaded-layout
 checks, without requesting an edit session or finishing the mark. Modifier keyups pass except for

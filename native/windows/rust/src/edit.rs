@@ -959,7 +959,9 @@ impl Frame {
     fn apply(&self, editing: &Editing, cookie: u32, plan: &Plan) -> bool {
         let _observe = self.observe(Stage::Apply);
         let operation = match (plan.action, plan.mark == plan.expected, &self.owner) {
-            (Action::Mark, _, _) => OwnedOperation::Mark,
+            // Backspace to empty returns the core to Idle. End the verified empty
+            // composition in this edit session before another word can start.
+            (Action::Mark, _, _) if !plan.mark.is_empty() => OwnedOperation::Mark,
             (Action::Finish, true, FrameOwner::Incoming(_)) => OwnedOperation::EndVerifiedUnchanged,
             _ => OwnedOperation::ReplaceAndEnd,
         };
@@ -1139,7 +1141,7 @@ impl Frame {
                 return false;
             }
         }
-        if plan.action == Action::Mark {
+        if operation == OwnedOperation::Mark {
             self.service
                 .verify_owned(editing.authority.guard, &owned.identity, &plan.mark)
         } else {

@@ -251,6 +251,16 @@ fn command_key_sequences_modifier_and_special_key_matrix() {
         assert!(c.a.active.borrow().is_none());
         oracle::document(&c, "ghbdtn", 13);
     }
+    {
+        let c = Client::new();
+        let _keyboard = Keyboard::new();
+        c.type_text("x");
+        assert!(down(&c, VK_BACK.0, 1));
+        oracle::document(&c, "", 7);
+        assert!(c.a.active.borrow().is_none());
+        c.type_text("ghbdtn ");
+        oracle::document(&c, "привет ", 14);
+    }
     for key in [VK_BACK, VK_ESCAPE] {
         for shift in [false, true] {
             let c = Client::new();

@@ -93,7 +93,7 @@ case "late-reversal":
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix
 case "refocus":
-    expected = prefix
+    expected = prefix + " "
 case "separator":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_Space))
@@ -129,6 +129,9 @@ if let current = field(app), CFEqual(current, target),
     if value == expected { print("selection mismatch or unstable result") }
     else if value == prefix + " world" { print("English layout still active") }
     else if value == prefix + " цщкдв " { print("uncorrected Russian input") }
+    else if value == prefix || value == prefix + " " { print("no new input") }
+    else if value == prefix + "  " { print("duplicate space") }
+    else if value == prefix + "x " { print("duplicate final letter") }
     else if !value.hasPrefix(prefix) { print("prefix mismatch") }
     else { print("unexpected suffix") }
 }
