@@ -103,7 +103,10 @@ static bool selectFromMenu(NSString *title) {
   if (items.count != 1 || ![attr(items.firstObject, kAXRoleAttribute) isEqual:@"AXMenuBarItem"])
     return false;
   id item = items.firstObject;
-  if (AXUIElementPerformAction((__bridge AXUIElementRef)item, kAXPressAction) != kAXErrorSuccess)
+  AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, 0.4f);
+  AXError opened = AXUIElementPerformAction((__bridge AXUIElementRef)item, kAXPressAction);
+  std::fprintf(stderr, "open input menu %d\n", (int)opened);
+  if (opened != kAXErrorSuccess && opened != kAXErrorCannotComplete)
     return false;
   for (int attempt = 0; attempt < 30; ++attempt) {
     [NSThread sleepForTimeInterval:0.1];
@@ -113,15 +116,21 @@ static bool selectFromMenu(NSString *title) {
       id match = nil;
       for (id row in attr(menu, kAXChildrenAttribute)) {
         NSString *label = attr(row, kAXTitleAttribute);
+        if (attempt == 0 || attempt == 10) {
+          bool known = [label hasPrefix:@"Keyrill"] || [label hasPrefix:parent];
+          std::fprintf(stderr, "row %s\n", known ? label.UTF8String : "other");
+        }
         if ([attr(row, kAXRoleAttribute) isEqual:@"AXMenuItem"] && [label isEqual:title]) {
           if (match)
             return false;
           match = row;
         }
       }
-      if (match && !IsSecureEventInputEnabled())
-        return AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXPressAction) ==
-               kAXErrorSuccess;
+      if (match && !IsSecureEventInputEnabled()) {
+        AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXPressAction);
+        std::fprintf(stderr, "select input mode %d\n", (int)result);
+        return result == kAXErrorSuccess || result == kAXErrorCannotComplete;
+      }
     }
   }
   return false;
