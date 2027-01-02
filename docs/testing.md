@@ -107,12 +107,21 @@ The same letters before Space can give different results. In TextEdit and Safari
    check that it converts. This tests application changes between Safari and TextEdit and Tab and
    Shift+Tab between RichEdit fields.
 
-After these checks, the manual-switching macOS job and Windows run the same generated history. Each
-run varies the order of the edits, the active field, the letters for manual conversion, whether
-reversal precedes Space, the position and length of a typo, where focus interrupts a word and where
-the driver inserts a letter inside `hello` with the arrow keys. A small Rust model computes the
-expected suffix of each document without calling Keyrill. Each of the 26 to 30 steps ends with a
-check of the document and the caret. Both fields must still correct `cgbcjr` at the end.
+The manual-switching macOS job and Windows then run the same 2 rounds in the open documents. The
+driver varies the order of the edits, the active field, the letters for manual conversion, the
+length and position of the typo, where focus interrupts a word and where the driver inserts a letter
+inside `hello` with the arrow keys. Each run covers reversal before and after Space, both Escape and
+the Z command after automatic correction, and Backspace both down to an empty mark and down to a
+nonempty prefix. A separate Rust model computes the expected suffixes without calling Keyrill. The
+driver checks the document and caret at each of the 52 to 60 steps. Both fields must still correct
+`cgbcjr` at the end of each round.
+
+The same histories run against Keyrill's word session with the embedded model and 2 empty
+vocabularies. This test uses 2 in-memory UTF-16 documents. It checks who handles each key, including
+a letter typed in the middle of a word, where taking ownership could leave the same text. It checks
+both documents and carets at each step. The default test suite runs the first 512 seeds. The
+`verify` jobs on macOS, Windows x64 and Linux run all 65,536. To repeat the full check locally, run
+`cargo test --locked --release -p keyrill-core --test desktop_history -- --include-ignored --nocapture`.
 
 To reproduce a failure, find `history_seed` and the first failing zero-based step in the job log.
 Re-running the same workflow run keeps its seed. For a new run on `main`, enter that number (0 to

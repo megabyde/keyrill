@@ -30,10 +30,11 @@ mod tests {
         for seed in 0..=u16::MAX {
             let steps = generate(seed);
             assert_eq!(steps, generate(seed));
-            assert!((26..=30).contains(&steps.len()));
+            assert!((52..=60).contains(&steps.len()));
             let mut field = 0;
             let mut docs = [String::new(), String::new()];
             let mut seen = String::new();
+            let mut emptied = Vec::new();
             for step in steps {
                 assert!((1..=12).contains(&step.keys.len()));
                 assert!(step.keys.chars().all(|c| "cgbjrxheloKZE_-<>@".contains(c)));
@@ -44,13 +45,20 @@ mod tests {
                 if step.keys.starts_with('-') {
                     let wrong = docs[field].rsplit(' ').next().unwrap();
                     assert!(!"cgbcjr".starts_with(wrong));
+                    emptied.push(wrong.len() == step.keys.len());
                 }
                 assert_eq!(step.field, field);
                 assert_eq!(step.documents[1 - field], docs[1 - field]);
+                assert!(step.documents.iter().all(|doc| doc.chars().count() <= 128));
                 docs = step.documents;
                 seen.push_str(&step.keys);
             }
-            assert!("KZ_-<>@".chars().all(|c| seen.contains(c)));
+            emptied.sort_unstable();
+            assert_eq!(emptied, [false, true]);
+            for pattern in ["KZ_", "K_Z", "_E", "cgbcjr", "<", ">", "@"] {
+                assert!(seen.contains(pattern));
+            }
+            assert_eq!(seen.matches('Z').count(), 3);
             assert!(docs.iter().all(|doc| doc.ends_with("список ")));
         }
     }

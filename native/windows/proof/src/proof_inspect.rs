@@ -559,11 +559,12 @@ mod tests {
         let step = history_case("history-65535-0").unwrap();
         assert!(step.documents[0].starts_with(a));
         assert!(step.documents[1].starts_with(b));
+        assert!(history_case("history-1-51").is_some());
         for invalid in [
             "history-65536-0",
             "history-01-0",
             "history-1-+1",
-            "history-1-30",
+            "history-1-60",
             "history-1-text",
         ] {
             assert!(history_case(invalid).is_none());

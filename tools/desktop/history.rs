@@ -23,6 +23,8 @@ struct History {
     field: usize,
     documents: [String; 2],
     steps: Vec<Step>,
+    last_reverse_before_space: Option<bool>,
+    last_repair: Option<(usize, bool)>,
 }
 
 impl History {
@@ -67,7 +69,12 @@ impl History {
         let (typed, mapped) = self.word(length);
         self.edit(&typed, 0, &typed);
         self.edit("K", length, &mapped);
-        if self.pick(2) == 0 {
+        let before = match self.last_reverse_before_space {
+            None => self.pick(2) == 0,
+            Some(previous) => !previous,
+        };
+        self.last_reverse_before_space = Some(before);
+        if before {
             self.edit("Z", length, &typed);
             self.edit("_", 0, " ");
         } else {
@@ -77,7 +84,12 @@ impl History {
     }
 
     fn repair(&mut self) {
-        let (prefix, rest) = WORD.split_at(self.pick(WORD.len()));
+        let position = match self.last_repair {
+            None => self.pick(WORD.len()),
+            Some((0, _)) => 1 + self.pick(WORD.len() - 1),
+            Some(_) => 0,
+        };
+        let (prefix, rest) = WORD.split_at(position);
         let count = 1 + self.pick(3);
         let (mut noise, _) = self.word(count);
         if rest.starts_with(noise.as_str()) {
@@ -89,8 +101,12 @@ impl History {
         self.edit(&"-".repeat(count), count, "");
         self.edit(rest, 0, rest);
         self.edit("_", WORD.len(), "список ");
-        let undo = if self.pick(2) == 0 { "E" } else { "Z" };
-        self.edit(undo, WORD.len() + 1, "cgbcjr ");
+        let escape = match self.last_repair {
+            None => self.pick(2) == 0,
+            Some((_, escape)) => !escape,
+        };
+        self.last_repair = Some((position, escape));
+        self.edit(if escape { "E" } else { "Z" }, WORD.len() + 1, "cgbcjr ");
     }
 
     fn interrupt(&mut self) {
@@ -121,26 +137,33 @@ pub(crate) fn generate(seed: u16) -> Vec<Step> {
         field: 0,
         documents: [String::new(), String::new()],
         steps: Vec::new(),
+        last_reverse_before_space: None,
+        last_repair: None,
     };
-    let mut episodes = [
-        History::manual,
-        History::repair,
-        History::interrupt,
-        History::navigate,
-    ];
-    for end in (1..episodes.len()).rev() {
-        episodes.swap(end, h.pick(end + 1));
-    }
-    for episode in episodes {
-        if h.pick(2) == 0 {
-            h.switch();
+    // Keep both documents and the actual focus across rounds. The second round
+    // covers the other side of Space, the other undo command and the other
+    // Backspace path (empty mark vs. a surviving prefix).
+    for _ in 0..2 {
+        let mut episodes = [
+            History::manual,
+            History::repair,
+            History::interrupt,
+            History::navigate,
+        ];
+        for end in (1..episodes.len()).rev() {
+            episodes.swap(end, h.pick(end + 1));
         }
-        episode(&mut h);
+        for episode in episodes {
+            if h.pick(2) == 0 {
+                h.switch();
+            }
+            episode(&mut h);
+        }
+        // Prove correction is still live in both fields, then revisit the first one.
+        h.correct();
+        h.switch();
+        h.correct();
+        h.switch();
     }
-    // Prove correction is still live in both fields, then revisit the first one.
-    h.correct();
-    h.switch();
-    h.correct();
-    h.switch();
     h.steps
 }
