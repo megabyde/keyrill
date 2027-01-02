@@ -164,8 +164,14 @@ int main(int argc, const char **argv) {
       return change(parent, true) != 0;
     if ([operation isEqual:@"modes"])
       return change(en, true) || change(ru, true);
-    if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
-      return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
+    if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"]) {
+      NSApplication *application = NSApplication.sharedApplication;
+      [application setActivationPolicy:NSApplicationActivationPolicyProhibited];
+      if (change([operation isEqual:@"EN"] ? en : ru, false))
+        return 1;
+      [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
+      return 0;
+    }
     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
     if ([operation isEqual:@"address"]) {
       id field = addressField(front);

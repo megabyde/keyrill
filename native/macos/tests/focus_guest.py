@@ -208,19 +208,19 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         if desktop.exists():
+            trace = stages.open()
+
             def check(host, mode, case):
                 print("generated", host, case, flush=True)
                 expected = (mode, started[1])
                 if stable(host, mode) != expected:
                     raise RuntimeError("unexpected input server")
                 key_down.clear()
-                print(stages.read_text(), end="", flush=True)
-                stages.write_text("")
+                print(trace.read(), end="", flush=True)
                 try:
                     subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
                 finally:
-                    print(stages.read_text(), end="", flush=True)
-                    stages.write_text("")
+                    print(trace.read(), end="", flush=True)
                     if host == "browser":
                         print("Safari DOM", document, "blur", lost_focus.is_set(),
                               "keydown", key_down.is_set(), flush=True)
