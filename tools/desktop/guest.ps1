@@ -54,6 +54,14 @@ function Assert-Document($case) {
 Stage 'initialize'
 Add-Type -Path .\Keyboard.cs
 Register-Step status
+# Machine registration can finish before TSF enumerates the new profiles.
+# Poll the read-only check in fresh processes. Never repeat installation or enablement.
+Stage 'enumeration'
+for ($poll = 0; $poll -lt 30; $poll++) {
+    $preflight = Start-Process .\candidate\x64\KeyrillRegister.exe -ArgumentList check -NoNewWindow -Wait -PassThru
+    if ($preflight.ExitCode -eq 0) { break }
+    Start-Sleep -Seconds 1
+}
 Register-Step check
 Register-Step enable
 Stage 'preferences'
@@ -77,7 +85,11 @@ for ($attempt = 0; $attempt -lt 12; $attempt++) {
     Wait-Until { [Keyboard]::Focused($editor) }
 }
 Stage 'ready'
-Wait-Until { Inspect 'model-ready' }
+try { Wait-Until { Inspect 'model-ready' } }
+catch {
+    & .\KeyrillProofInspect.exe $editor.Id runtime
+    throw
+}
 Assert-Document empty
 Stage 'typing'
 [Keyboard]::Correct($editor, $Seed)
