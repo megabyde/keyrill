@@ -229,8 +229,8 @@ def main():
             if document != "separator":
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
+            check("browser", "EN", "finish")
             output(probe, "RU")
-            time.sleep(3)
             for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
