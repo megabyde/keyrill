@@ -106,6 +106,11 @@ def main():
             check=True,
         )
         if desktop:
+            seed = int(os.environ.get("KEYRILL_TIMING_SEED", "0"))
+            if not 0 <= seed <= 65535:
+                sys.exit("Expected KEYRILL_TIMING_SEED in 0..65535")
+            print("timing seed", seed, flush=True)
+            (share / "timing").write_text(str(seed))
             subprocess.run(
                 ["xcrun", "swiftc", "tools/desktop/mac.swift", "-o", share / "desktop"],
                 check=True,

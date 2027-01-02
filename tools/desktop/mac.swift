@@ -45,6 +45,10 @@ guard args.count == 4,
       let bundle = ["editor": "com.apple.TextEdit", "browser": "com.apple.Safari"][args[2]],
       app.bundleIdentifier == bundle, let target = field(app) else { exit(2) }
 
+guard let rawSeed = try? String(contentsOfFile: share + "timing", encoding: .utf8),
+      let seed = UInt16(rawSeed) else { exit(2) }
+var timing = UInt32(seed)
+
 func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
     guard let current = field(app), CFEqual(current, target),
           let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
@@ -54,7 +58,8 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
     up.flags = flags
     down.post(tap: .cghidEventTap)
     up.post(tap: .cghidEventTap)
-    usleep(50000)
+    timing = (25173 * timing + 13849) % 65536
+    usleep(seed == 0 ? 50000 : (5 + timing % 96) * 1000)
 }
 
 let expected: String

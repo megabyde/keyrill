@@ -1216,10 +1216,20 @@ calls until both profiles pass. After enablement calls, it checks both profiles 
 their enabled state before reporting success. A failed readback stops without rollback or retry; an
 earlier profile's enablement may already have changed.
 
-After accepting the draft's limits, the maintainer can explicitly register it.
+The registrar now delegates machine installation to the adjacent Setup executable. Build and verify
+the complete x64 and x86 package as described in the [package guide](windows-package.md). The old
+single-DLL registration command no longer works. Run the installation step in an elevated shell with
+the US and Russian layouts loaded.
 
 ```powershell
-& "$bin/KeyrillRegister.exe" register "$bin/KeyrillTsf.dll"
+$package = (Resolve-Path "target/candidate").Path
+& "$package/x64/KeyrillRegister.exe" register --scope machine $package
+```
+
+After a successful installation, use the interactive test account for the following commands. Run
+them individually and stop on failure. Preserve the failing stage and HRESULT.
+
+```powershell
 & "$bin/KeyrillRegister.exe" status
 & "$bin/KeyrillRegister.exe" check
 & "$bin/KeyrillRegister.exe" enable
@@ -1227,30 +1237,11 @@ After accepting the draft's limits, the maintainer can explicitly register it.
 & "$bin/KeyrillProofEditor.exe"
 ```
 
-Run these commands individually and stop if one fails. Preserve the static stage and HRESULT from
-the failure before choosing another registration action.
-
-COM registration writes only the service's `HKCU/Software/Classes/CLSID` key. The utility uses TSF's
-profile and category APIs separately. The successful maintainer registration does not establish
-ordinary-user registration scope. Each registration and enablement API boundary reports its stage,
-static EN/RU label where applicable, and HRESULT, without DLL paths or queried text. A failure may
-leave partial registration. A generic HRESULT alone does not establish its cause. Stop on failure.
-Do not run enablement to repair incomplete registration. Inspect status before deciding on cleanup
-or a diagnostic retry. There is no automatic elevation or machine-wide fallback. Profile
-registration, explicit enablement, active source selection, and service activation are distinct
-steps. The utility never selects a source. Its explicit registration command loads the standard
-substitute layouts without activating them.
-
-Select **Keyrill proof EN** in the proof editor through Windows' input-source UI. For RU checks,
-select **Keyrill proof RU**. If either profile is absent or cannot be selected, record the live gate
-as blocked. Do not fake a client ID, direct-call the key sink, or substitute an input hook. Close
-the proof editor before removing the registration.
-
-```powershell
-& "$bin/KeyrillRegister.exe" disable
-& "$bin/KeyrillRegister.exe" unregister
-& "$bin/KeyrillRegister.exe" status
-```
+For physical tests, select **Keyrill English** or **Keyrill Русский** in the proof editor through
+Windows' input-source UI. If either profile is absent or cannot be selected, record the live gate as
+blocked. Do not fake a client ID, direct-call the key sink or substitute an input hook. Close the
+proof editor before disabling the profiles for the test account. Follow the package guide for
+machine removal. For generated input in a fresh guest, see [desktop tests](testing.md).
 
 ## Physical acceptance still required
 

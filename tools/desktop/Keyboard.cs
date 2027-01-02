@@ -26,15 +26,31 @@ public static class Keyboard {
     [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] keys, int size);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr h, System.Text.StringBuilder name, int capacity);
+
+    static bool IsClass(IntPtr h, string expected) {
+        var name = new System.Text.StringBuilder(64);
+        return GetClassName(h, name, name.Capacity) > 0 && name.ToString() == expected;
+    }
+
     public static bool Focused(Process editor) {
         editor.Refresh();
         IntPtr h = GetForegroundWindow();
         uint pid;
         uint thread = GetWindowThreadProcessId(h, out pid);
         Gui gui = new Gui { size = (uint)Marshal.SizeOf(typeof(Gui)) };
-        return !editor.HasExited && thread != 0 && pid == editor.Id && h == editor.MainWindowHandle
-            && GetGUIThreadInfo(thread, ref gui) && gui.active == h && gui.focus != IntPtr.Zero
-            && gui.focus == GetDlgItem(h, 101);
+        if (editor.HasExited || thread == 0 || pid != editor.Id || h != editor.MainWindowHandle ||
+            !GetGUIThreadInfo(0, ref gui) || gui.active != h || gui.focus == IntPtr.Zero)
+            return false;
+        uint owner;
+        if (GetWindowThreadProcessId(gui.focus, out owner) == 0 || owner != pid) return false;
+        if (IsClass(h, "KeyrillProofEditor"))
+            return gui.focus == GetDlgItem(h, 101) && IsClass(gui.focus, "RICHEDIT50W");
+        IntPtr parent = GetParent(gui.focus);
+        return IsClass(h, "Notepad") && IsClass(gui.focus, "RichEditD2DPT")
+            && IsClass(parent, "NotepadTextBox") && GetParent(parent) == h;
     }
 
     static Input[] Encode(params ushort[] keys) {
@@ -66,11 +82,13 @@ public static class Keyboard {
 
     public static void NextProfile(Process editor) { Chord(editor, 0x5b, 0x39); }
     public static void Reverse(Process editor) { Chord(editor, 0x1d, 0x38, 0x2c); }
-    public static void Correct(Process editor) {
+    public static void Correct(Process editor, ushort seed) {
+        int timing = seed;
         // C G B C J R Space
         foreach (ushort scan in new ushort[] { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 }) {
             Chord(editor, scan);
-            Thread.Sleep(50);
+            timing = (25173 * timing + 13849) % 65536;
+            Thread.Sleep(seed == 0 ? 50 : 5 + timing % 96);
         }
     }
 }
