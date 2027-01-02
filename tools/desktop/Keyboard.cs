@@ -69,7 +69,9 @@ public static class Keyboard {
             throw new InvalidOperationException("Missing settings readback confirmation");
     }
 
-    public static bool Focused(Process editor) {
+    public static bool Focused(Process editor) { return Focused(editor, 101); }
+    public static bool Focused(Process editor, int field) {
+        if (field != 101 && field != 102) return false;
         editor.Refresh();
         IntPtr h = GetForegroundWindow();
         uint pid;
@@ -81,9 +83,9 @@ public static class Keyboard {
         uint owner;
         if (GetWindowThreadProcessId(gui.focus, out owner) == 0 || owner != pid) return false;
         if (IsClass(h, "KeyrillProofEditor"))
-            return gui.focus == GetDlgItem(h, 101) && IsClass(gui.focus, "RICHEDIT50W");
+            return gui.focus == GetDlgItem(h, field) && IsClass(gui.focus, "RICHEDIT50W");
         IntPtr parent = GetParent(gui.focus);
-        return IsClass(h, "Notepad") && IsClass(gui.focus, "RichEditD2DPT")
+        return field == 101 && IsClass(h, "Notepad") && IsClass(gui.focus, "RichEditD2DPT")
             && IsClass(parent, "NotepadTextBox") && GetParent(parent) == h;
     }
 
@@ -108,8 +110,12 @@ public static class Keyboard {
     }
 
     static void Chord(Process editor, params ushort[] keys) {
+        Send(editor, 101, keys);
+    }
+
+    static void Send(Process editor, int field, params ushort[] keys) {
         Input[] events = Encode(keys);
-        if (IntPtr.Size != 8 || !Focused(editor) ||
+        if (IntPtr.Size != 8 || !Focused(editor, field) ||
             SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
             throw new InvalidOperationException("Focus lost or incomplete key batch");
     }
@@ -117,10 +123,23 @@ public static class Keyboard {
     public static void Shift(Process editor) { Chord(editor, 0x2a); }
     public static void NextProfile(Process editor) { Chord(editor, 0x5b, 0x39); }
     public static void Reverse(Process editor) { Chord(editor, 0x1d, 0x38, 0x2c); }
+    public static void Partial(Process editor) { Chord(editor, 0x2d); }
+    public static void Erase(Process editor) { Chord(editor, 0x0e); }
+    public static void NextField(Process editor) { Chord(editor, 0x0f); }
+    public static void PreviousField(Process editor) { Send(editor, 102, 0x2a, 0x0f); }
+
+    static readonly ushort[] Word = { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 };
+    public static void Burst(Process editor) {
+        foreach (ushort scan in Word) Chord(editor, scan);
+        Partial(editor);
+    }
+    public static void CorrectSecond(Process editor) {
+        foreach (ushort scan in Word) Send(editor, 102, scan);
+    }
     public static void Correct(Process editor, ushort seed) {
         int timing = seed;
         // C G B C J R Space
-        foreach (ushort scan in new ushort[] { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 }) {
+        foreach (ushort scan in Word) {
             Chord(editor, scan);
             timing = (25173 * timing + 13849) % 65536;
             Thread.Sleep(seed == 0 ? 50 : 5 + timing % 96);

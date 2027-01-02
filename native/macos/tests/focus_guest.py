@@ -168,17 +168,27 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         if desktop.exists():
+            def check(host, mode, case):
+                print("generated", host, case, flush=True)
+                expected = (mode, started[1])
+                if stable(host, mode) != expected:
+                    raise RuntimeError("unexpected input server")
+                subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
+                if stable(host, mode) != expected:
+                    raise RuntimeError("server or mode changed")
+                print("passed", host, case, flush=True)
+
             for host in ("editor", "browser"):
                 if host == "browser":
                     output("open", "-b", "com.apple.Safari")
-                for case in ("correction", "reversal"):
-                    print("generated", host, case, flush=True)
-                    if stable(host, "EN") != started:
-                        raise RuntimeError("unexpected input server")
-                    subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
-                    if stable(host, "EN") != started:
-                        raise RuntimeError("server or mode changed")
-                    print("passed", host, case, flush=True)
+                for case in ("correction", "reversal", "partial", "erase", "burst", "late-reversal"):
+                    check(host, "EN", case)
+            output(probe, "RU")
+            for host in ("browser", "editor"):
+                if host == "editor":
+                    output("open", "-b", "com.apple.TextEdit", doc)
+                for case in ("refocus", "ru", "ru-reversal"):
+                    check(host, "RU", case)
             return 0
         failures = 0
         for field in ("browser", "address"):

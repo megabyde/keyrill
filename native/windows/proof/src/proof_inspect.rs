@@ -386,6 +386,12 @@ pub fn parse_runtime(text: &str) -> Option<[u32; 12]> {
     (format_runtime(&result) == text).then_some(result)
 }
 fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "partial" => return Some(("cgbcjr x", "")),
+        "continued" | "field-b" => return Some(("cgbcjr список x", "")),
+        "corrected-b" | "returned-a" => return Some(("cgbcjr список x", "список ")),
+        _ => {}
+    }
     Some((
         match name {
             "correction" => "привет ",
@@ -460,7 +466,8 @@ pub fn inspect_proof(arguments: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let success = if let Some((a, b)) = expected {
-        reader.check_edit(101, a, true) && reader.check_edit(102, b, false)
+        let second = matches!(name, "field-b" | "corrected-b");
+        reader.check_edit(101, a, !second) && reader.check_edit(102, b, second)
     } else {
         match name {
             "routing" => reader
@@ -517,6 +524,11 @@ mod tests {
             "model-ru",
             "model-reversed",
             "model-ru-reversed",
+            "partial",
+            "continued",
+            "field-b",
+            "corrected-b",
+            "returned-a",
             "vocabulary",
         ] {
             assert!(expected_case(name).is_some());
