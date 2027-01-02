@@ -67,6 +67,7 @@ const cases = new Map([
     [kept + 'привет ', 'corrected'],
     [escaped, 'escaped'],
     [escaped + 'ghb', 'split-start'],
+    [escaped + 'ghbdtn', 'split-word'],
     [escaped + 'ghbdtn ', 'split-literal'],
     [escaped + 'ghbdtn привет ', 'split-next'],
 ]);
@@ -99,7 +100,7 @@ signal();
             "/state/resume-ru", "/state/resume-ru-reversal",
             "/state/typed", "/state/converted", "/state/kept", "/state/typo",
             "/state/shortened", "/state/repaired", "/state/corrected", "/state/escaped",
-            "/state/split-start", "/state/split-literal", "/state/split-next",
+            "/state/split-start", "/state/split-word", "/state/split-literal", "/state/split-next",
             "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
@@ -320,6 +321,7 @@ def main():
             stable("browser", "EN")
             lost_focus.clear()
             check("browser", "EN", "split-returned", dom="split-start")
+            check("browser", "EN", "split-word", dom="split-word")
             check("browser", "EN", "split-literal", dom="split-literal")
             check("browser", "EN", "split-next", dom="split-next")
             output("open", "-b", "com.apple.TextEdit", doc)

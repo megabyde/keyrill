@@ -407,6 +407,7 @@ fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
         "split-corrected-b" | "split-returned" => {
             return Some(("cgbcjr список x cgbcjr cgbcjr cgb", SECOND));
         }
+        "split-word" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr", SECOND)),
         "split-literal" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr ", SECOND)),
         "split-next" => return Some(("cgbcjr список x cgbcjr cgbcjr cgbcjr список ", SECOND)),
         _ => {}
@@ -564,6 +565,7 @@ mod tests {
             "split-b",
             "split-corrected-b",
             "split-returned",
+            "split-word",
             "split-literal",
             "split-next",
             "vocabulary",

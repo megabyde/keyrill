@@ -182,9 +182,13 @@ case "split-other":
     expected = escaped + "привет "
 case "split-returned":
     expected = escaped + "ghb"
-case "split-literal":
+case "split-word":
     guard matches(target, escaped + "ghb") else { exit(4) }
-    for code in word.dropFirst(3) { key(CGKeyCode(code)) }
+    for code in word.dropFirst(3).dropLast() { key(CGKeyCode(code)) }
+    expected = escaped + "ghbdtn"
+case "split-literal":
+    guard matches(target, escaped + "ghbdtn") else { exit(4) }
+    key(CGKeyCode(kVK_Space))
     expected = escaped + "ghbdtn "
 case "split-next":
     guard matches(target, escaped + "ghbdtn ") else { exit(4) }

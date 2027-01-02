@@ -232,6 +232,7 @@ Assert-Document split-corrected-b 102
 [Keyboard]::PreviousField($editor)
 Assert-Document split-returned
 [Keyboard]::SecondHalf($editor)
+Assert-Document split-word
 [Keyboard]::Space($editor)
 Assert-Document split-literal
 [Keyboard]::Correct($editor, $Seed)
