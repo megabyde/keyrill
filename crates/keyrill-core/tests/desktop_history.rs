@@ -69,11 +69,18 @@ impl Field {
             _ => return Err("unknown key"),
         };
         for _ in 0..2 {
+            // Both adapters query the boundary only when starting a word. After
+            // Space the first proposal must finish without a fresh context read.
+            let context = if self.mark.is_none() && matches!(event, Event::Text(_)) {
+                self.context()
+            } else {
+                Context::Ineligible
+            };
             let plan = session
                 .propose_with_inference(
                     &event,
                     Mode::En,
-                    self.context(),
+                    context,
                     model,
                     dictionaries,
                     Policy::default(),
