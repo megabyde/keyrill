@@ -370,7 +370,20 @@ fn select_english() -> Result<()> {
             0,
         )
     };
-    if result != S_OK {
+    let mut active = TF_INPUTPROCESSORPROFILE::default();
+    // SAFETY: the output and category identifier are valid throughout this STA call.
+    let read = unsafe {
+        (profiles.vtable().GetActiveProfile)(
+            profiles.as_raw(),
+            &GUID_TFCAT_TIP_KEYBOARD,
+            &mut active,
+        )
+    };
+    eprintln!(
+        "English activation {result:?}, readback {read:?}, exact={}",
+        source::exact_profile(&active, false)
+    );
+    if result != S_OK || read != S_OK || !source::exact_profile(&active, false) {
         return Err(windows::core::Error::from_hresult(E_FAIL));
     }
     Ok(())
@@ -481,9 +494,7 @@ pub fn run_editor(mode: FixtureMode) -> Result<ExitCode> {
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetFocus(Some(GetDlgItem(Some(window), 101)?));
     }
-    if mode == FixtureMode::SelectEnglish {
-        select_english()?;
-    }
+    let mut select_pending = mode == FixtureMode::SelectEnglish;
     let mut message = MSG::default();
     let mut available = BOOL(0);
     let pumped = loop {
@@ -501,6 +512,11 @@ pub fn run_editor(mode: FixtureMode) -> Result<ExitCode> {
             break result;
         }
         if message.hwnd == window && message.message == WM_TIMER && message.wParam.0 == 1 {
+            // Let initial focus and language notifications drain before selecting the profile.
+            if select_pending && unsafe { GetForegroundWindow() } == window {
+                select_pending = false;
+                select_english()?;
+            }
             if let Some(source) = &source
                 && let Some(value) = source.tick(unsafe { GetTickCount64() }).format()
             {

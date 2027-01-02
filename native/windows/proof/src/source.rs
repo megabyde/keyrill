@@ -413,7 +413,7 @@ pub fn evaluate(
     ]);
     Ok(())
 }
-fn exact_profile(profile: &TF_INPUTPROCESSORPROFILE, ru: bool) -> bool {
+pub(crate) fn exact_profile(profile: &TF_INPUTPROCESSORPROFILE, ru: bool) -> bool {
     profile.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR
         && profile.clsid == SERVICE_ID
         && profile.guidProfile == if ru { RU_PROFILE } else { EN_PROFILE }

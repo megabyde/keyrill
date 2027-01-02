@@ -64,6 +64,22 @@ for ($poll = 0; $poll -lt 30; $poll++) {
 }
 Register-Step check
 Register-Step enable
+if ($Hosted) {
+    $tip = '0409:{1A746212-84DB-4ACF-88B3-CAAA26352774}{0D52A994-9EB5-44AB-B18F-603DC5F69671}'
+    $list = Get-WinUserLanguageList
+    $english = $list | Where-Object LanguageTag -eq 'en-US'
+    if ($english -and $tip -notin $english.InputMethodTips) {
+        $english.InputMethodTips.Add($tip)
+        Set-WinUserLanguageList $list -Force
+    }
+    Set-WinDefaultInputMethodOverride -InputTip $tip
+    if (!(Get-Process ctfmon -ErrorAction SilentlyContinue)) {
+        Start-Process "$env:windir\System32\ctfmon.exe"
+    }
+    Start-Sleep -Seconds 3
+    Get-WinDefaultInputMethodOverride
+    Register-Step check
+}
 Stage 'preferences'
 $settings = Open-Window .\candidate\x64\KeyrillSettings.exe
 [Keyboard]::Configure($settings)
@@ -72,7 +88,7 @@ if (!$settings.CloseMainWindow() -or !$settings.WaitForExit(5000)) { throw 'Sett
 $notepad = $false
 Stage 'editor'
 if ($Hosted) {
-    $editor = Start-Process .\KeyrillProofEditor.exe -ArgumentList '--select-english' -PassThru
+    $editor = Start-Process .\KeyrillProofEditor.exe -ArgumentList '--select-english' -PassThru -RedirectStandardError activation.txt
     Wait-Until {
         $editor.Refresh()
         if ($editor.HasExited) { throw 'Editor exited during English profile activation' }
@@ -85,11 +101,18 @@ if ($Hosted) {
 Wait-Until { [Keyboard]::Focused($editor) }
 Stage 'english'
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
+    if ($Hosted -and ($attempt -eq 1 -or $editor.HasExited)) {
+        Get-Content activation.txt
+        if ($editor.HasExited) { throw 'Profile activation or readback failed' }
+    }
     $status = & .\KeyrillProofInspect.exe $editor.Id service
     if ($LASTEXITCODE -eq 0) { Write-Host (($status -split '; ')[0..8] -join '; ') }
     if ($LASTEXITCODE -eq 0 -and ($status -join " ") -match 'state=Available;' -and
         $status -match '; mode=1;' -and $status -match '; active=1; stopped=0;') { break }
-    if ($attempt -eq 11) { throw "No English profile" }
+    if ($attempt -eq 11) {
+        $loaded = @($editor.Modules | Where-Object ModuleName -eq 'KeyrillTsf.dll').Count
+        throw "No English provider (loaded DLL count $loaded)"
+    }
     if (!$Hosted) { [Keyboard]::NextProfile($editor) }
     Start-Sleep -Milliseconds 1200
     Wait-Until { [Keyboard]::Focused($editor) }
