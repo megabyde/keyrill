@@ -25,7 +25,7 @@ history_states = {}
 def read_history():
     rows = (root / "history.tsv").read_text(encoding="utf-8").splitlines()
     seed, count = map(int, rows[0].split("\t"))
-    if not (0 <= seed <= 65535 and 26 <= count <= 30 and len(rows) == count + 1):
+    if not (0 <= seed <= 65535 and 52 <= count <= 60 and len(rows) == count + 1):
         raise RuntimeError("incomplete history")
     print(f"history_seed={seed} steps={count}", flush=True)
     steps = []

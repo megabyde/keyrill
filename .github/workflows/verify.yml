@@ -44,6 +44,8 @@ jobs:
       - name: Verify
         shell: bash
         run: ./tools/verify
+      - name: Replay all 65536 desktop seeds through the core
+        run: cargo test --locked --release -p keyrill-core --test desktop_history -- --include-ignored --nocapture
       - name: Windows C ABI smoke test
         if: runner.os == 'Windows'
         shell: bash

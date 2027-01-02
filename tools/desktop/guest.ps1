@@ -243,7 +243,7 @@ if ($Hosted) {
     if ($plan[0] -notmatch '^(\d{1,5})\t(\d{2})$') { throw 'Missing history header' }
     $historySeed = [uint16]$Matches[1]
     $count = [int]$Matches[2]
-    if ($count -lt 26 -or $count -gt 30 -or $plan.Count -ne $count + 1) {
+    if ($count -lt 52 -or $count -gt 60 -or $plan.Count -ne $count + 1) {
         throw 'Incomplete history'
     }
     Write-Host "history_seed=$historySeed steps=$count"
