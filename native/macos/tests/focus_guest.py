@@ -16,6 +16,7 @@ focused = threading.Event()
 lost_focus = threading.Event()
 key_down = threading.Event()
 document = "unknown"
+automatic = (root / "automatic").exists()
 
 
 def output(*args):
@@ -49,6 +50,7 @@ const cases = new Map([
     [prefix + 'w', 'en-first'],
     [prefix + 'цщкдв', 'ru-letters'],
     [prefix + 'world ', 'ru'],
+    [prefix + 'world w', 'en-next'],
     [prefix + 'цщкдв ', 'ru-reversal'],
 ]);
 let last;
@@ -68,7 +70,10 @@ field.addEventListener('input', observe);
 document.addEventListener('selectionchange', observe);
 field.focus();
 signal();
-</script>""".encode()
+</script>"""
+            if automatic:
+                body = body.replace("ghbdtn привет x ", "привет ")
+            body = body.encode()
         elif self.path == "/keydown":
             key_down.set()
         elif self.path == "/focus":
@@ -78,7 +83,7 @@ signal();
             lost_focus.set()
         elif self.path in {
             "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
-            "/state/ru-first", "/state/en-first", "/state/selection", "/state/other",
+            "/state/ru-first", "/state/en-first", "/state/en-next", "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
         self.send_response(200)
@@ -175,7 +180,7 @@ def main():
             domain = "org.keyrill.inputmethod.alpha"
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
             output("defaults", "write", domain, "AutomaticInputSourceSwitchingEnabled",
-                   "-bool", "false")
+                   "-bool", "true" if automatic else "false")
         stages = root / "stages"
         stages.touch()
         output(probe, "register")
@@ -210,7 +215,7 @@ def main():
         if desktop.exists():
             trace = stages.open()
 
-            def check(host, mode, case):
+            def check(host, mode, case, after=None):
                 print("generated", host, case, flush=True)
                 expected = (mode, started[1])
                 if stable(host, mode) != expected:
@@ -224,9 +229,25 @@ def main():
                     if host == "browser":
                         print("Safari DOM", document, "blur", lost_focus.is_set(),
                               "keydown", key_down.is_set(), flush=True)
-                if stable(host, mode) != expected:
+                if stable(host, after or mode) != (after or mode, started[1]):
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
+
+            if automatic:
+                output("open", "-b", "com.apple.Safari")
+                stable("browser", "EN")
+                lost_focus.clear()
+                for case, before, after, state in (
+                    ("correction", "EN", "RU", "separator"),
+                    ("ru-first", "RU", "RU", "ru-first"),
+                    ("ru-letters", "RU", "RU", "ru-letters"),
+                    ("ru", "RU", "EN", "ru"),
+                    ("en-first", "EN", "EN", "en-next"),
+                ):
+                    check("browser", before, case, after)
+                    if lost_focus.is_set() or document != state:
+                        raise RuntimeError("Safari focus or DOM mismatch")
+                return 0
 
             for host in ("editor", "browser"):
                 if host == "browser":

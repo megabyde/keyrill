@@ -63,7 +63,7 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], rapid: Bool = false) {
 }
 
 let word = [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space]
-let prefix = "ghbdtn привет x"
+let prefix = FileManager.default.fileExists(atPath: share + "automatic") ? "привет" : "ghbdtn привет x"
 let expected: String
 switch args[3] {
 case "correction":
@@ -116,6 +116,10 @@ case "ru":
     guard matches(target, prefix + " цщкдв") else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " world "
+case "en-first":
+    guard matches(target, prefix + " world ") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_W))
+    expected = prefix + " world w"
 case "restored":
     expected = prefix + " цщкдв "
 case "ru-reversal":
