@@ -84,6 +84,49 @@ static int change(NSString *name, bool enable) {
   return status;
 }
 
+// The system input menu is the only menu this disposable guest may operate.
+static bool selectFromMenu(NSString *title) {
+  if (!AXIsProcessTrusted() || IsSecureEventInputEnabled())
+    return false;
+  NSArray *agents =
+      [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.TextInputMenuAgent"];
+  std::fprintf(stderr, "input agents %lu\n", (unsigned long)agents.count);
+  if (agents.count != 1)
+    return false;
+  NSRunningApplication *agent = agents.firstObject;
+  id ax = CFBridgingRelease(AXUIElementCreateApplication(agent.processIdentifier));
+  id bar = attr(ax, kAXExtrasMenuBarAttribute);
+  if (!bar)
+    return false;
+  NSArray *items = attr(bar, kAXChildrenAttribute);
+  std::fprintf(stderr, "input menu items %lu\n", (unsigned long)items.count);
+  if (items.count != 1 || ![attr(items.firstObject, kAXRoleAttribute) isEqual:@"AXMenuBarItem"])
+    return false;
+  id item = items.firstObject;
+  if (AXUIElementPerformAction((__bridge AXUIElementRef)item, kAXPressAction) != kAXErrorSuccess)
+    return false;
+  for (int attempt = 0; attempt < 30; ++attempt) {
+    [NSThread sleepForTimeInterval:0.1];
+    for (id menu in attr(item, kAXChildrenAttribute)) {
+      if (![attr(menu, kAXRoleAttribute) isEqual:@"AXMenu"])
+        continue;
+      id match = nil;
+      for (id row in attr(menu, kAXChildrenAttribute)) {
+        NSString *label = attr(row, kAXTitleAttribute);
+        if ([attr(row, kAXRoleAttribute) isEqual:@"AXMenuItem"] && [label isEqual:title]) {
+          if (match)
+            return false;
+          match = row;
+        }
+      }
+      if (match && !IsSecureEventInputEnabled())
+        return AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXPressAction) ==
+               kAXErrorSuccess;
+    }
+  }
+  return false;
+}
+
 // Only Safari's address field in the guest. Never read its value or send a shortcut.
 static id addressField(NSRunningApplication *front) {
   if (![front.bundleIdentifier isEqual:@"com.apple.Safari"] || !AXIsProcessTrusted() ||
@@ -164,14 +207,10 @@ int main(int argc, const char **argv) {
       return change(parent, true) != 0;
     if ([operation isEqual:@"modes"])
       return change(en, true) || change(ru, true);
-    if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"]) {
-      NSApplication *application = NSApplication.sharedApplication;
-      [application setActivationPolicy:NSApplicationActivationPolicyProhibited];
-      if (change([operation isEqual:@"EN"] ? en : ru, false))
-        return 1;
-      [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
-      return 0;
-    }
+    if ([operation isEqual:@"menu-EN"] || [operation isEqual:@"menu-RU"])
+      return !selectFromMenu([operation isEqual:@"menu-EN"] ? @"Keyrill EN" : @"Keyrill RU");
+    if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
+      return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
     if ([operation isEqual:@"address"]) {
       id field = addressField(front);

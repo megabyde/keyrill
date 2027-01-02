@@ -238,10 +238,10 @@ def main():
             russian = ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal")
             output("open", "-b", "com.apple.TextEdit", doc)
             check("editor", "EN", "finish")
-            output(probe, "RU")
+            output(probe, "menu-RU")
             for case in russian:
                 check("editor", "RU", case)
-            output(probe, "EN")
+            output(probe, "menu-EN")
             check("editor", "EN", "restored")
             output("open", "-b", "com.apple.Safari")
             check("browser", "EN", "refocus")
@@ -249,7 +249,7 @@ def main():
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
             check("browser", "EN", "finish")
-            output(probe, "RU")
+            output(probe, "menu-RU")
             for case in russian:
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
