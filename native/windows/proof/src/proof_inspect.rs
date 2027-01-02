@@ -388,6 +388,9 @@ pub fn parse_runtime(text: &str) -> Option<[u32; 12]> {
 fn expected_case(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
         "partial" => return Some(("cgbcjr x", "")),
+        "literal-burst" => return Some(("cgbcjr cgbcjr x", "")),
+        "switched-burst" => return Some(("cgbcjr список ч", "")),
+        "boundary-only" => return Some(("cgbcjr список ", "")),
         "continued" | "field-b" => return Some(("cgbcjr список x", "")),
         "corrected-b" | "returned-a" => return Some(("cgbcjr список x", "список ")),
         _ => {}

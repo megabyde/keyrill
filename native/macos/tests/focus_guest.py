@@ -51,8 +51,8 @@ signal();
         self.wfile.write(body)
 
 
-def stable(host, expected=None):
-    deadline = time.monotonic() + 12
+def stable(host, expected=None, *, timeout=12):
+    deadline = time.monotonic() + timeout
     # Require consecutive samples after the browser and WindowServer agree on focus.
     previous = None
     count = 0
@@ -131,7 +131,8 @@ def main():
         # Wait for a responsive desktop and a focused text field before opening Keyboard settings.
         threading.Thread(target=server.serve_forever, daemon=True).start()
         output("open", "-b", "com.apple.Safari", f"http://127.0.0.1:{server.server_port}/")
-        stable("browser")
+        # Cold Safari launch can take most of the normal focus timeout.
+        stable("browser", timeout=45)
         desktop = root / "desktop"
         if desktop.exists():
             domain = "org.keyrill.inputmethod.alpha"
@@ -159,7 +160,8 @@ def main():
         # server in the background so this test measures focus changes in one login.
         output("open", "-g", app)
         output("open", "-b", "com.apple.Safari")
-        stable("browser")
+        # Cold Safari launch can take most of the normal focus timeout.
+        stable("browser", timeout=45)
         output(probe, "EN")
         started = stable("browser", "EN")
         doc = Path(tmp) / "Keyrill.txt"

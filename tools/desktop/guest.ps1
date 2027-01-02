@@ -177,7 +177,15 @@ Assert-Document partial
 [Keyboard]::Erase($editor)
 Assert-Document model-reversed
 [Keyboard]::Burst($editor)
-Assert-Document continued
+try { Assert-Document continued }
+catch {
+    foreach ($case in 'literal-burst','switched-burst','boundary-only') {
+        if (Inspect $case) { Write-Host "Unexpected burst result: $case" }
+    }
+    & .\KeyrillProofInspect.exe $editor.Id service
+    & .\KeyrillProofInspect.exe $editor.Id routing
+    throw
+}
 [Keyboard]::Reverse($editor)
 Assert-Document continued
 [Keyboard]::NextField($editor)
