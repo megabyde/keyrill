@@ -122,6 +122,9 @@ public static class Keyboard {
 
     public static void Shift(Process editor) { Chord(editor, 0x2a); }
     public static void NextProfile(Process editor) { Chord(editor, 0x5b, 0x39); }
+    public static void Manual(Process editor) { Chord(editor, 0x1d, 0x38, 0x25); }
+    public static void Escape(Process editor) { Chord(editor, 0x01); }
+    public static void Space(Process editor) { Chord(editor, 0x39); }
     public static void Reverse(Process editor) { Chord(editor, 0x1d, 0x38, 0x2c); }
     public static void Partial(Process editor) { Chord(editor, 0x2d); }
     public static void Erase(Process editor) { Chord(editor, 0x0e); }
@@ -129,6 +132,20 @@ public static class Keyboard {
     public static void PreviousField(Process editor) { Send(editor, 102, 0x2a, 0x0f); }
 
     static readonly ushort[] Word = { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 };
+    public static void FirstHalf(Process editor) {
+        // C G B
+        for (int i = 0; i < 3; i++) Chord(editor, Word[i]);
+    }
+    public static void SecondHalf(Process editor) {
+        // C J R, without the trailing Space
+        for (int i = 3; i < Word.Length - 1; i++) Chord(editor, Word[i]);
+    }
+    public static void Typo(Process editor) {
+        // Repeat J in place of the last R.
+        for (int i = 0; i < Word.Length - 2; i++) Chord(editor, Word[i]);
+        Chord(editor, 0x24);
+    }
+    public static void LastLetter(Process editor) { Chord(editor, 0x13); }
     public static void Burst(Process editor) {
         foreach (ushort scan in Word) Chord(editor, scan);
         Partial(editor);

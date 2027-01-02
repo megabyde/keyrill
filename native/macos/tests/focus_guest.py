@@ -43,6 +43,9 @@ window.addEventListener('focus',signal,true);
 window.addEventListener('blur',signal,true);
 // Report only fixed fixture states. Never send the field value or the keys.
 const prefix = 'FIXTURE_PREFIX';
+const commands = prefix + 'цщкдв цщкдв ';
+const kept = commands + 'ghbdtn ';
+const escaped = kept + 'ghbdtn ';
 const cases = new Map([
     [prefix, 'separator'],
     [prefix + 'ц', 'ru-first'],
@@ -54,7 +57,18 @@ const cases = new Map([
     [prefix + 'цщкдв ц', 'resume-ru-first'],
     [prefix + 'цщкдв цщкдв', 'resume-ru-letters'],
     [prefix + 'цщкдв world ', 'resume-ru'],
-    [prefix + 'цщкдв цщкдв ', 'resume-ru-reversal'],
+    [commands, 'resume-ru-reversal'],
+    [commands + 'ghbdtn', 'typed'],
+    [commands + 'привет', 'converted'],
+    [kept, 'kept'],
+    [kept + 'ghbdtt', 'typo'],
+    [kept + 'ghbdt', 'shortened'],
+    [kept + 'ghbdtn', 'repaired'],
+    [kept + 'привет ', 'corrected'],
+    [escaped, 'escaped'],
+    [escaped + 'ghb', 'split-start'],
+    [escaped + 'ghbdtn ', 'split-literal'],
+    [escaped + 'ghbdtn привет ', 'split-next'],
 ]);
 let last;
 function observe() {
@@ -83,6 +97,9 @@ signal();
             "/state/ru-first", "/state/en-first", "/state/en-next",
             "/state/resume-ru-first", "/state/resume-ru-letters",
             "/state/resume-ru", "/state/resume-ru-reversal",
+            "/state/typed", "/state/converted", "/state/kept", "/state/typo",
+            "/state/shortened", "/state/repaired", "/state/corrected", "/state/escaped",
+            "/state/split-start", "/state/split-literal", "/state/split-next",
             "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
@@ -280,6 +297,33 @@ def main():
                 for step in russian[1:]:
                     case = "resume-" + step
                     check(host, "RU", case, dom=case if host == "browser" else None)
+            # Space sees the same letters after explicit reversal and after a typo repair.
+            output(probe, "menu-EN")
+            for host in ("browser", "editor"):
+                if host == "editor":
+                    output("open", "-b", "com.apple.TextEdit", doc)
+                for case in (
+                    "typed", "converted", "undo-manual", "kept", "typo", "shortened",
+                    "repaired", "corrected", "escaped", "late-after-escape",
+                ):
+                    state = {"undo-manual": "typed", "late-after-escape": "escaped"}.get(case, case)
+                    check(host, "EN", case, dom=state if host == "browser" else None)
+
+            # Finish the interrupted word in Safari after correcting a word in TextEdit.
+            output("open", "-b", "com.apple.Safari")
+            stable("browser", "EN")
+            lost_focus.clear()
+            check("browser", "EN", "split-start", dom="split-start")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            check("editor", "EN", "split-other")
+            output("open", "-b", "com.apple.Safari")
+            stable("browser", "EN")
+            lost_focus.clear()
+            check("browser", "EN", "split-returned", dom="split-start")
+            check("browser", "EN", "split-literal", dom="split-literal")
+            check("browser", "EN", "split-next", dom="split-next")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            check("editor", "EN", "split-other-restored")
             return 0
         failures = 0
         for field in ("browser", "address"):
