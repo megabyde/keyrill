@@ -1,0 +1,76 @@
+// Windows x64 test guest only. No text injection, clipboard or input hooks.
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class Keyboard {
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    struct Input {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(10)] public ushort scan;
+        [FieldOffset(12)] public uint flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Gui {
+        public uint size, flags;
+        public IntPtr active, focus, capture, menu, move, caret;
+        public int left, top, right, bottom;
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref Gui gui);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] keys, int size);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+
+    public static bool Focused(Process editor) {
+        editor.Refresh();
+        IntPtr h = GetForegroundWindow();
+        uint pid;
+        uint thread = GetWindowThreadProcessId(h, out pid);
+        Gui gui = new Gui { size = (uint)Marshal.SizeOf(typeof(Gui)) };
+        return !editor.HasExited && thread != 0 && pid == editor.Id && h == editor.MainWindowHandle
+            && GetGUIThreadInfo(thread, ref gui) && gui.active == h && gui.focus != IntPtr.Zero
+            && gui.focus == GetDlgItem(h, 101);
+    }
+
+    static Input[] Encode(params ushort[] keys) {
+        Input[] events = new Input[keys.Length * 2];
+        for (int i = 0; i < keys.Length; i++) {
+            // Left Windows is extended. Release modifiers in reverse order in the same batch.
+            uint flags = keys[i] == 0x5b ? 9u : 8u;
+            events[i] = new Input { type = 1, scan = keys[i], flags = flags };
+            events[events.Length - 1 - i] = new Input { type = 1, scan = keys[i], flags = flags | 2 };
+        }
+        return events;
+    }
+
+    public static void CheckEncoding() {
+        Input[] chord = Encode(0x1d, 0x38, 0x2c);
+        if (Marshal.SizeOf(typeof(Input)) != 40 || chord.Length != 6 ||
+            chord[0].scan != 0x1d || chord[2].scan != 0x2c || chord[2].flags != 8 ||
+            chord[3].scan != 0x2c || chord[4].scan != 0x38 || chord[5].scan != 0x1d ||
+            chord[5].flags != 10 || Encode(0x5b, 0x39)[3].flags != 11)
+            throw new InvalidOperationException("Broken key encoding");
+    }
+
+    static void Chord(Process editor, params ushort[] keys) {
+        Input[] events = Encode(keys);
+        if (IntPtr.Size != 8 || !Focused(editor) ||
+            SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))) != events.Length)
+            throw new InvalidOperationException("Focus lost or incomplete key batch");
+    }
+
+    public static void NextProfile(Process editor) { Chord(editor, 0x5b, 0x39); }
+    public static void Reverse(Process editor) { Chord(editor, 0x1d, 0x38, 0x2c); }
+    public static void Correct(Process editor) {
+        // C G B C J R Space
+        foreach (ushort scan in new ushort[] { 0x2e, 0x22, 0x30, 0x2e, 0x24, 0x13, 0x39 }) {
+            Chord(editor, scan);
+            Thread.Sleep(50);
+        }
+    }
+}
