@@ -103,13 +103,19 @@ Start-Sleep -Seconds 2
 Assert-Document model-reversed
 
 # Use a fresh packaged Notepad process, never a restored user document.
+Write-Host 'Passed model correction and reversal in RichEdit'
 Stage 'notepad'
-if (Get-Process Notepad -ErrorAction SilentlyContinue) { throw 'Expected clean desktop' }
 $package = Get-AppxPackage -Name Microsoft.WindowsNotepad
 if ($package.Architecture -ne 'X64' -or
     $package.Version -notin '11.2607.14.0','11.2609.11.0') {
+    if ($Hosted) {
+        Write-Host '::warning::Notepad not tested. Supported Windows 11 package absent.'
+        'Notepad **not tested**. No supported package on this runner.' >> $env:GITHUB_STEP_SUMMARY
+        return
+    }
     throw 'Unsupported Notepad package'
 }
+if (Get-Process Notepad -ErrorAction SilentlyContinue) { throw 'Expected clean desktop' }
 Start-Process notepad.exe
 Wait-Until { @(Get-Process Notepad -ErrorAction SilentlyContinue).Count -eq 1 }
 $editor = Get-Process Notepad

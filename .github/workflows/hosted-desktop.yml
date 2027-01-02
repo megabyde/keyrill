@@ -67,12 +67,35 @@ jobs:
         run: |
           set -eo pipefail
           rustup toolchain install 1.99.1 --profile minimal --target i686-pc-windows-msvc
+          cargo fetch --locked
+          cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-msvc > /dev/null
           cargo xtask windows package-build --arch all
           cargo xtask windows package --candidate target/desktop/candidate
           cargo xtask windows package-verify --candidate target/desktop/candidate
           cargo build --release --locked -p keyrill-windows-proof --bin KeyrillProofEditor --bin KeyrillProofInspect --bin KeyrillHostInspect
           cp target/release/Keyrill{ProofEditor,ProofInspect,HostInspect}.exe tools/desktop/{Keyboard.cs,guest.ps1} target/desktop/
+      - name: Check native keyboard delivery without Keyrill
+        shell: powershell
+        run: |
+          Set-Location target/desktop
+          Add-Type -Path .\Keyboard.cs
+          $editor = Start-Process .\KeyrillProofEditor.exe -PassThru
+          try {
+            Start-Sleep -Seconds 2
+            [void][Keyboard]::SetForegroundWindow($editor.MainWindowHandle)
+            Start-Sleep -Milliseconds 300
+            & .\KeyrillProofInspect.exe $editor.Id empty
+            if ($LASTEXITCODE) { throw 'Empty fixture unavailable' }
+            [Keyboard]::Correct($editor, 0)
+            Start-Sleep -Milliseconds 500
+            & .\KeyrillProofInspect.exe $editor.Id model-reversed
+            if ($LASTEXITCODE) { throw 'Literal text or caret mismatch' }
+            Write-Host 'Passed literal input and caret check without Keyrill'
+          } finally {
+            if (!$editor.HasExited) { $null = $editor.CloseMainWindow() }
+          }
       - name: Install, activate and check RichEdit and Notepad
+        if: "!cancelled() && hashFiles('target/desktop/candidate/package.json') != ''"
         timeout-minutes: 5
         shell: powershell
         env:
@@ -80,6 +103,17 @@ jobs:
         run: |
           if ($env:RUNNER_KIND -ne 'github-hosted') { throw 'Hosted VM required' }
           Set-Location target/desktop
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Layouts {
+              [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+              public static extern IntPtr LoadKeyboardLayout(string name, uint flags);
+          }
+          '@
+          foreach ($layout in '00000409','00000419') {
+            Write-Host "Layout $layout handle $([Layouts]::LoadKeyboardLayout($layout, 0))"
+          }
           & .\candidate\x64\KeyrillSetup.exe install --scope machine (Resolve-Path candidate).Path
           if ($LASTEXITCODE) { throw "Setup failed ($LASTEXITCODE)" }
           .\guest.ps1 -Hosted
