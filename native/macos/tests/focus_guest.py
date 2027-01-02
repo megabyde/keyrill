@@ -78,7 +78,7 @@ signal();
             lost_focus.set()
         elif self.path in {
             "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
-            "/state/selection", "/state/other",
+            "/state/ru-first", "/state/en-first", "/state/selection", "/state/other",
         }:
             document = self.path.split("/")[-1]
         self.send_response(200)
