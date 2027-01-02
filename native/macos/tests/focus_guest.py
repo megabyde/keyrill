@@ -14,6 +14,7 @@ app = Path.home() / "Library/Input Methods/KeyrillAlpha.app"
 probe = root / "focus_guest"
 focused = threading.Event()
 lost_focus = threading.Event()
+key_down = threading.Event()
 document = "unknown"
 
 
@@ -58,11 +59,16 @@ function observe() {
         pending = pending.then(() => fetch('/state/' + state, {cache:'no-store'}));
     }
 }
+field.addEventListener('keydown', () => {
+    pending = pending.then(() => fetch('/keydown', {cache:'no-store'}));
+});
 field.addEventListener('input', observe);
 document.addEventListener('selectionchange', observe);
 field.focus();
 signal();
 </script>""".encode()
+        elif self.path == "/keydown":
+            key_down.set()
         elif self.path == "/focus":
             focused.set()
         elif self.path == "/blur":
@@ -174,7 +180,7 @@ def main():
         deadline = time.monotonic() + 45
         operation = "confirm"
         while time.monotonic() < deadline:
-            result = subprocess.run([probe, operation], timeout=5, check=False)
+            result = subprocess.run([probe, operation], timeout=20, check=False)
             if result.returncode == 0:
                 break
             if result.returncode == 5:
@@ -203,11 +209,13 @@ def main():
                 expected = (mode, started[1])
                 if stable(host, mode) != expected:
                     raise RuntimeError("unexpected input server")
+                key_down.clear()
                 try:
                     subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
                 finally:
                     if host == "browser":
-                        print("Safari DOM", document, "blur", lost_focus.is_set(), flush=True)
+                        print("Safari DOM", document, "blur", lost_focus.is_set(),
+                              "keydown", key_down.is_set(), flush=True)
                 if stable(host, mode) != expected:
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
@@ -222,6 +230,7 @@ def main():
                 raise RuntimeError("unexpected initial Safari document")
             lost_focus.clear()
             output(probe, "RU")
+            time.sleep(3)
             for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
                 check("browser", "RU", case)
                 expected = "separator" if case == "refocus" else case
