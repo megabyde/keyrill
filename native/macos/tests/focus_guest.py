@@ -13,6 +13,9 @@ root = Path(__file__).resolve().parent
 app = Path.home() / "Library/Input Methods/KeyrillAlpha.app"
 probe = root / "focus_guest"
 focused = threading.Event()
+lost_focus = threading.Event()
+document = "unknown"
+automatic = (root / "automatic").exists()
 
 
 def output(*args):
@@ -24,9 +27,10 @@ class Page(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        global document
         body = b""
         if self.path == "/":
-            body = b"""<!doctype html><meta charset=utf-8>
+            body = """<!doctype html><meta charset=utf-8>
 <title>Keyrill VM</title><textarea autofocus spellcheck=false></textarea>
 <script>
 const field = document.querySelector('textarea');
@@ -37,13 +41,51 @@ const signal = () => {
 };
 window.addEventListener('focus',signal,true);
 window.addEventListener('blur',signal,true);
+// Report only fixed fixture states. Never send the field value or the keys.
+const prefix = 'FIXTURE_PREFIX';
+const cases = new Map([
+    [prefix, 'separator'],
+    [prefix + 'ц', 'ru-first'],
+    [prefix + 'w', 'en-first'],
+    [prefix + 'цщкдв', 'ru-letters'],
+    [prefix + 'world ', 'ru'],
+    [prefix + 'world w', 'en-next'],
+    [prefix + 'цщкдв ', 'ru-reversal'],
+    [prefix + 'цщкдв ц', 'resume-ru-first'],
+    [prefix + 'цщкдв цщкдв', 'resume-ru-letters'],
+    [prefix + 'цщкдв world ', 'resume-ru'],
+    [prefix + 'цщкдв цщкдв ', 'resume-ru-reversal'],
+]);
+let last;
+function observe() {
+    const end = field.value.length;
+    const state = field.selectionStart === end && field.selectionEnd === end
+        ? cases.get(field.value) || 'other' : 'selection';
+    if (state !== last) {
+        last = state;
+        pending = pending.then(() => fetch('/state/' + state, {cache:'no-store'}));
+    }
+}
+field.addEventListener('input', observe);
+document.addEventListener('selectionchange', observe);
 field.focus();
 signal();
 </script>"""
+            prefix = "привет " if automatic else "ghbdtn привет x "
+            body = body.replace("FIXTURE_PREFIX", prefix).encode()
         elif self.path == "/focus":
             focused.set()
         elif self.path == "/blur":
             focused.clear()
+            lost_focus.set()
+        elif self.path in {
+            "/state/separator", "/state/ru-letters", "/state/ru", "/state/ru-reversal",
+            "/state/ru-first", "/state/en-first", "/state/en-next",
+            "/state/resume-ru-first", "/state/resume-ru-letters",
+            "/state/resume-ru", "/state/resume-ru-reversal",
+            "/state/selection", "/state/other",
+        }:
+            document = self.path.split("/")[-1]
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Cache-Control", "no-store")
@@ -51,7 +93,7 @@ signal();
         self.wfile.write(body)
 
 
-def stable(host, expected=None, *, timeout=12):
+def stable(host, expected=None, *, timeout=12, dom=None):
     deadline = time.monotonic() + timeout
     # Require consecutive samples after the browser and WindowServer agree on focus.
     previous = None
@@ -63,8 +105,11 @@ def stable(host, expected=None, *, timeout=12):
             print(" ".join(state), flush=True)
             previous = state
             count = 0
+        if dom is not None and lost_focus.is_set():
+            raise RuntimeError("Safari lost focus")
         if (
             front == host
+            and (dom is None or document == dom)
             and focused.is_set() == (host == "browser")
             and (expected is None or (expected == source and pid != "0"))
         ):
@@ -75,7 +120,8 @@ def stable(host, expected=None, *, timeout=12):
             count = 0
         time.sleep(0.1)
     raise RuntimeError(
-        f"setup failed: expected {host} {expected}, last {previous}, page focused={focused.is_set()}"
+        f"setup failed: expected {host} {expected}, last {previous}, page focused={focused.is_set()}, "
+        f"expected DOM {dom}, last {document}"
     )
 
 
@@ -138,14 +184,14 @@ def main():
             domain = "org.keyrill.inputmethod.alpha"
             output("defaults", "write", domain, "AutomaticCorrectionEnabled", "-bool", "true")
             output("defaults", "write", domain, "AutomaticInputSourceSwitchingEnabled",
-                   "-bool", "false")
+                   "-bool", "true" if automatic else "false")
         output(probe, "register")
         output(probe, "enable")
         # System Settings can still be waiting for confirmation after TISEnableInputSource returns.
         deadline = time.monotonic() + 45
         operation = "confirm"
         while time.monotonic() < deadline:
-            result = subprocess.run([probe, operation], timeout=5, check=False)
+            result = subprocess.run([probe, operation], timeout=20, check=False)
             if result.returncode == 0:
                 break
             if result.returncode == 5:
@@ -169,15 +215,33 @@ def main():
         if stable("editor") != started:
             raise RuntimeError("lost Keyrill EN or its server on first activation of TextEdit")
         if desktop.exists():
-            def check(host, mode, case):
+            def check(host, mode, case, after=None, *, dom=None):
                 print("generated", host, case, flush=True)
-                expected = (mode, started[1])
-                if stable(host, mode) != expected:
+                if stable(host, mode) != (mode, started[1]):
                     raise RuntimeError("unexpected input server")
-                subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
-                if stable(host, mode) != expected:
+                try:
+                    subprocess.run([desktop, sys.argv[1], host, case], check=True, timeout=12)
+                finally:
+                    if host == "browser":
+                        print("Safari DOM", document, "blur", lost_focus.is_set(), flush=True)
+                final_mode = after or mode
+                if stable(host, final_mode, dom=dom) != (final_mode, started[1]):
                     raise RuntimeError("server or mode changed")
                 print("passed", host, case, flush=True)
+
+            if automatic:
+                output("open", "-b", "com.apple.Safari")
+                stable("browser", "EN")
+                lost_focus.clear()
+                for case, before, after, state in (
+                    ("correction", "EN", "RU", "separator"),
+                    ("ru-first", "RU", "RU", "ru-first"),
+                    ("ru-letters", "RU", "RU", "ru-letters"),
+                    ("ru", "RU", "EN", "ru"),
+                    ("en-first", "EN", "EN", "en-next"),
+                ):
+                    check("browser", before, case, after, dom=state)
+                return 0
 
             for host in ("editor", "browser"):
                 if host == "browser":
@@ -185,15 +249,37 @@ def main():
                 for case in ("correction", "reversal", "partial", "erase", "burst", "late-reversal"):
                     check(host, "EN", case)
                 check(host, "EN", "separator")
-            output(probe, "RU")
-            stable("browser", "RU")
+            # Use the same in-place transition in both clients.
+            russian = ("refocus", "ru-first", "ru-letters", "ru", "ru-reversal")
+            output("open", "-b", "com.apple.TextEdit", doc)
+            check("editor", "EN", "finish")
+            output(probe, "menu-RU")
+            for case in russian:
+                check("editor", "RU", case)
+            output(probe, "menu-EN")
+            check("editor", "EN", "restored")
+            output("open", "-b", "com.apple.Safari")
+            stable("browser", "EN")
+            lost_focus.clear()
+            check("browser", "EN", "refocus", dom="separator")
+            check("browser", "EN", "finish", dom="separator")
+            output(probe, "menu-RU")
+            for case in russian:
+                check("browser", "RU", case, dom="separator" if case == "refocus" else case)
+
+            # Leave RU selected. Check new input in each reactivated client, not just
+            # the text that was already there before the application switch.
             for host in ("editor", "browser"):
                 if host == "editor":
                     output("open", "-b", "com.apple.TextEdit", doc)
                 else:
                     output("open", "-b", "com.apple.Safari")
-                for case in ("refocus", "ru-letters", "ru", "ru-reversal"):
-                    check(host, "RU", case)
+                    stable("browser", "RU")
+                    lost_focus.clear()
+                check(host, "RU", "restored", dom="ru-reversal" if host == "browser" else None)
+                for step in russian[1:]:
+                    case = "resume-" + step
+                    check(host, "RU", case, dom=case if host == "browser" else None)
             return 0
         failures = 0
         for field in ("browser", "address"):

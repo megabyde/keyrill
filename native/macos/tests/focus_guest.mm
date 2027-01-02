@@ -84,6 +84,52 @@ static int change(NSString *name, bool enable) {
   return status;
 }
 
+// The system input menu is the only menu this disposable guest may operate.
+static bool selectFromMenu(NSString *title) {
+  if (!AXIsProcessTrusted() || IsSecureEventInputEnabled())
+    return false;
+  NSString *bundle = @"com.apple.TextInputMenuAgent";
+  NSArray *agents = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle];
+  if (agents.count != 1)
+    return false;
+  NSRunningApplication *agent = agents.firstObject;
+  id ax = CFBridgingRelease(AXUIElementCreateApplication(agent.processIdentifier));
+  id bar = attr(ax, kAXExtrasMenuBarAttribute);
+  if (!bar)
+    return false;
+  NSArray *items = attr(bar, kAXChildrenAttribute);
+  if (items.count != 1 || ![attr(items.firstObject, kAXRoleAttribute) isEqual:@"AXMenuBarItem"])
+    return false;
+  id item = items.firstObject;
+  // The press can time out while the menu tracks input. Inspect the menu without
+  // pressing again. The caller verifies the selected mode and the actual document.
+  AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)item, 0.4f);
+  AXError opened = AXUIElementPerformAction((__bridge AXUIElementRef)item, kAXPressAction);
+  if (opened != kAXErrorSuccess && opened != kAXErrorCannotComplete)
+    return false;
+  for (int attempt = 0; attempt < 30; ++attempt) {
+    [NSThread sleepForTimeInterval:0.1];
+    for (id menu in attr(item, kAXChildrenAttribute)) {
+      if (![attr(menu, kAXRoleAttribute) isEqual:@"AXMenu"])
+        continue;
+      id match = nil;
+      for (id row in attr(menu, kAXChildrenAttribute)) {
+        NSString *label = attr(row, kAXTitleAttribute);
+        if ([attr(row, kAXRoleAttribute) isEqual:@"AXMenuItem"] && [label isEqual:title]) {
+          if (match)
+            return false;
+          match = row;
+        }
+      }
+      if (match && !IsSecureEventInputEnabled()) {
+        AXError result = AXUIElementPerformAction((__bridge AXUIElementRef)match, kAXPressAction);
+        return result == kAXErrorSuccess || result == kAXErrorCannotComplete;
+      }
+    }
+  }
+  return false;
+}
+
 // Only Safari's address field in the guest. Never read its value or send a shortcut.
 static id addressField(NSRunningApplication *front) {
   if (![front.bundleIdentifier isEqual:@"com.apple.Safari"] || !AXIsProcessTrusted() ||
@@ -164,6 +210,14 @@ int main(int argc, const char **argv) {
       return change(parent, true) != 0;
     if ([operation isEqual:@"modes"])
       return change(en, true) || change(ru, true);
+    if ([operation isEqual:@"menu-EN"] || [operation isEqual:@"menu-RU"]) {
+      NSString *title = [operation isEqual:@"menu-EN"] ? @"Keyrill EN" : @"Keyrill RU";
+      if (!selectFromMenu(title)) {
+        std::fprintf(stderr, "cannot select %s from the input menu\n", title.UTF8String);
+        return 6;
+      }
+      return 0;
+    }
     if ([operation isEqual:@"EN"] || [operation isEqual:@"RU"])
       return change([operation isEqual:@"EN"] ? en : ru, false) != 0;
     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;

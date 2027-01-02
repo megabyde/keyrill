@@ -63,7 +63,8 @@ func key(_ code: CGKeyCode, _ flags: CGEventFlags = [], rapid: Bool = false) {
 }
 
 let word = [kVK_ANSI_G, kVK_ANSI_H, kVK_ANSI_B, kVK_ANSI_D, kVK_ANSI_T, kVK_ANSI_N, kVK_Space]
-let prefix = "ghbdtn привет x"
+let initial = FileManager.default.fileExists(atPath: share + "automatic") ? "привет" : "ghbdtn привет x"
+let prefix = args[3].hasPrefix("resume-") ? initial + " цщкдв" : initial
 let expected: String
 switch args[3] {
 case "correction":
@@ -92,23 +93,37 @@ case "late-reversal":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix
+case "finish":
+    guard matches(target, prefix + " ") else { exit(4) }
+    key(CGKeyCode(kVK_RightArrow))
+    expected = prefix + " "
 case "refocus":
     expected = prefix + " "
 case "separator":
     guard matches(target, prefix) else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " "
-case "ru-letters":
+case "ru-first", "resume-ru-first":
     guard matches(target, prefix + " ") else { exit(4) }
-    for code in [kVK_ANSI_W, kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
+    key(CGKeyCode(kVK_ANSI_W))
+    expected = prefix + " ц"
+case "ru-letters", "resume-ru-letters":
+    guard matches(target, prefix + " ц") else { exit(4) }
+    for code in [kVK_ANSI_O, kVK_ANSI_R, kVK_ANSI_L, kVK_ANSI_D] {
         key(CGKeyCode(code))
     }
     expected = prefix + " цщкдв"
-case "ru":
+case "ru", "resume-ru":
     guard matches(target, prefix + " цщкдв") else { exit(4) }
     key(CGKeyCode(kVK_Space))
     expected = prefix + " world "
-case "ru-reversal":
+case "en-first":
+    guard matches(target, prefix + " world ") else { exit(4) }
+    key(CGKeyCode(kVK_ANSI_W))
+    expected = prefix + " world w"
+case "restored":
+    expected = prefix + " цщкдв "
+case "ru-reversal", "resume-ru-reversal":
     guard matches(target, prefix + " world ") else { exit(4) }
     key(CGKeyCode(kVK_ANSI_Z), [.maskControl, .maskAlternate])
     expected = prefix + " цщкдв "
@@ -127,7 +142,7 @@ for _ in 0..<50 {
 if let current = field(app), CFEqual(current, target),
    let value = attribute(target, kAXValueAttribute as CFString) as? String {
     if value == expected { print("selection mismatch or unstable result") }
-    else if value == prefix + " world" { print("English layout still active") }
+    else if value == prefix + " w" || value == prefix + " world" { print("English layout still active") }
     else if value == prefix + " цщкдв " { print("uncorrected Russian input") }
     else if value == prefix || value == prefix + " " { print("no new input") }
     else if value == prefix + "  " { print("duplicate space") }

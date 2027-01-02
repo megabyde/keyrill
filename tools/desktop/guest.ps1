@@ -27,8 +27,8 @@ function Stage($name) {
     Write-Host "Desktop stage $name"
     [IO.File]::WriteAllText("$PSScriptRoot\stage.txt", $name)
 }
-function Wait-Until([scriptblock]$condition) {
-    for ($i = 0; $i -lt 40; $i++) {
+function Wait-Until([scriptblock]$condition, $polls = 40) {
+    for ($i = 0; $i -lt $polls; $i++) {
         if (& $condition) { return }
         Start-Sleep -Milliseconds 200
     }
@@ -116,7 +116,7 @@ if ($Hosted) {
         Wait-Until {
             $candidate = Get-Process KeyrillProofEditor -ErrorAction SilentlyContinue
             $candidate -and $candidate.MainWindowHandle -ne 0
-        }
+        } -polls 150
         $editor = Get-Process KeyrillProofEditor
         if ($editor.Path -ne "$PSScriptRoot\KeyrillProofEditor.exe" -or
             $editor.SessionId -ne (Get-Process -Id $PID).SessionId) { throw 'Wrong editor identity' }
@@ -128,7 +128,8 @@ if ($Hosted) {
 } else {
     $editor = Open-Window .\KeyrillProofEditor.exe
 }
-Wait-Until { [Keyboard]::Focused($editor) }
+Stage 'editor-focus'
+Wait-Until { [Keyboard]::Focused($editor) } -polls 150
 Stage 'english'
 for ($attempt = 0; $attempt -lt 12; $attempt++) {
     if ($editor.HasExited) { throw 'Editor exited during profile activation or readback' }
